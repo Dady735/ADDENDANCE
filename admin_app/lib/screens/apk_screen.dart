@@ -104,7 +104,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
               .limit(50);
       if (!mounted) return;
       setState(() {
-        _myVersion = '${info.versionName}+${info.buildNumber}';
+        _myVersion = '${info.version}+${info.buildNumber}';
         _settings = settings;
         _latestEmployee =
             empRows.isEmpty ? null : AppVersionInfo.fromJson(empRows.first);

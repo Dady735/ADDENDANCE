@@ -109,7 +109,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       } else if (manual && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
-                'You are on the latest version (${info.versionName}+${info.buildNumber}).')));
+                'You are on the latest version (${info.version}+${info.buildNumber}).')));
       }
     } catch (_) {
       if (manual && mounted) {

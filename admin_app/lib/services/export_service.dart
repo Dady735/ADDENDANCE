@@ -47,7 +47,6 @@ class ExportService {
             data: rows,
             headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
             cellStyle: const pw.TextStyle(fontSize: 8),
-            headerCellStyle: const pw.TextStyle(fontSize: 8),
           ),
         ],
       ),
