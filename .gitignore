@@ -29,3 +29,7 @@ dist/
 # Local tooling caches
 .cache/
 .turbo/
+
+# Committed stable signing key for this project only (see docs/BUILD_AND_RELEASE.md)
+!signing/key.properties
+!signing/release.p12

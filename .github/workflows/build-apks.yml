@@ -5,13 +5,15 @@ name: Build Release APKs
 # publishes them on a GitHub Release for direct download.
 #
 # Signing (important for in-place updates):
-#   Preferred: repository secrets SIGNING_KEYSTORE_BASE64,
-#   SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD
-#   (a stable upload keystore). If they are not set, CI generates ONE
-#   debug keystore and reuses it through the Actions cache, so every
-#   build has the same signature and updates install over previous
-#   versions ("App not installed" signature-mismatch fix). A weekly
-#   keepalive workflow touches the cache to avoid eviction.
+#   ONE stable release keystore is committed in signing/ (see
+#   docs/BUILD_AND_RELEASE.md). Every build is signed with it, so updates
+#   always install over previous versions. The "Verify APK signatures"
+#   step below additionally pins the certificate SHA-256
+#   (EXPECTED_SIGNING_SHA256) and FAILS the build if an APK was signed
+#   with anything else - a signature drift can never be published
+#   silently again (the old Actions-cache debug keystore could be
+#   evicted/regenerated, changing the signature and breaking updates
+#   with Android's "App not installed" error).
 #
 # Supabase config: repository variables SUPABASE_URL /
 #   SUPABASE_ANON_KEY (publishable/anon key only - never the
@@ -28,6 +30,7 @@ permissions:
   contents: write
 
 env:
+  EXPECTED_SIGNING_SHA256: 'C6:86:FC:43:0E:4E:36:25:9D:11:C7:E0:33:5F:B1:C2:5C:6D:37:B1:5E:46:CB:93:E2:74:22:26:E8:2B:C3:CD'
   SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://axgftzwnsfdhhvppwpse.supabase.co' }}
   SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || 'sb_publishable_p8XTp6Ap0E2TLXRI-yj4FA_Ms_8fpEV' }}
 
@@ -55,53 +58,14 @@ jobs:
           flutter --version
           java -version
 
-      # ---------- Stable signing ----------
-      - name: Prepare signing from secrets (if configured)
-        id: signing
-        env:
-          KS_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          KS_KEYPASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+      # ---------- Stable signing (committed keystore) ----------
+      - name: Set up committed stable signing keystore
         run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/signing.p12"
-            for app in admin_app employee_app; do
-              {
-                echo "storeFile=$RUNNER_TEMP/signing.p12"
-                echo "storePassword=$KS_PASS"
-                echo "keyAlias=$KS_ALIAS"
-                echo "keyPassword=$KS_KEYPASS"
-              } > "$GITHUB_WORKSPACE/$app/android/key.properties"
-            done
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-            echo "Stable release signing from secrets: ENABLED"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "No SIGNING_* secrets: using stable cached debug keystore"
-          fi
-
-      - name: Restore stable signing keystore (cache)
-        if: steps.signing.outputs.configured != 'true'
-        id: signcache
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: addendance-stable-signing-v1
-
-      - name: Generate stable debug keystore (first time only)
-        if: steps.signing.outputs.configured != 'true' && steps.signcache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/.android
-          keytool -genkeypair -v -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
-          echo "::warning::Generated NEW stable signing keystore; it will be cached and reused by all future builds"
-
-      - name: Save stable signing keystore to cache
-        if: steps.signing.outputs.configured != 'true' && steps.signcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: addendance-stable-signing-v1
+          for app in admin_app employee_app; do
+            cp signing/key.properties "$GITHUB_WORKSPACE/$app/android/key.properties"
+          done
+          echo "Committed stable signing enabled (signing/release.p12):"
+          grep -E '^(storeFile|keyAlias)=' signing/key.properties
 
       - name: Supabase REST smoke check (reachability)
         continue-on-error: true
@@ -197,6 +161,23 @@ jobs:
             unzip -l "$f" | grep -E "classes.*dex|AndroidManifest" | head -5
           done
 
+      - name: Verify APK signatures (pinned stable certificate)
+        run: |
+          APKSIGNER="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$APKSIGNER" ]; then echo "::error::apksigner not found in Android SDK"; exit 1; fi
+          echo "apksigner: $APKSIGNER"
+          EXPECTED="$(printf %s "$EXPECTED_SIGNING_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          for f in dist/*.apk; do
+            echo "== $f =="
+            CERT="$("$APKSIGNER" verify --print-certs "$f" | grep -i 'SHA-256' | head -1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            echo "APK cert SHA-256: $CERT"
+            if [ -z "$CERT" ] || [ "$CERT" != "$EXPECTED" ]; then
+              echo "::error::$f signed with unexpected certificate (expected $EXPECTED_SIGNING_SHA256). Refusing to publish: this update would NOT install over the installed app."
+              exit 1
+            fi
+          done
+          echo "All APK signatures match the pinned stable certificate."
+
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -211,12 +192,13 @@ jobs:
           files: dist/*.apk
           body: |
             ADDENDANCE release APKs. All builds are signed with one stable
-            key (cached in CI / SIGNING_* secrets), so updates install
-            directly over previous versions. NOTE: installs built before
-            v1.0.2 used a different per-build debug signature - uninstall
-            such an old build ONCE, then install this release; all future
-            updates will install over it normally (see
-            docs/BUILD_AND_RELEASE.md).
+            committed release key, so updates install directly over
+            previous versions. NOTE: the signing key was unified in
+            v1.0.6. If your installed build is older than v1.0.6, Android
+            will refuse the update ("App not installed") - uninstall the
+            old build ONCE, then install this release; every future
+            update installs over it normally. Server data is unaffected
+            (see docs/BUILD_AND_RELEASE.md).
 
             - ADDENDANCE-Admin.apk - applicationId com.company.attendance.admin
             - ADDENDANCE-Employee.apk - applicationId com.company.attendance.employee

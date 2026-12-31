@@ -50,40 +50,35 @@ Workflow: `.github/workflows/build-apks.yml`
   Variables`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`. The workflow falls back
   to the connected project's URL + publishable key.
 
-Release builds are signed with **one stable key** so updates always
-install over previous versions. (Before v1.0.2, each CI runner used its
-own random debug key, which caused Android's "App not installed"
-signature-mismatch error when updating — fixed by the stable-key setup
-below. One-time consequence: uninstall a pre-v1.0.2 build once, install
-v1.0.2+, and every later update installs over it normally.)
+Release builds are signed with **one stable release key** so updates
+always install over previous versions.
 
-CI signing resolution order:
+**Since v1.0.6 the stable key is committed in `signing/`**
+(`signing/release.p12` + `signing/key.properties`; purposely un-ignored
+in `.gitignore` for exactly these two paths). CI copies
+`signing/key.properties` into each app's `android/` and builds with it.
+After building, CI verifies every APK's signing certificate SHA-256
+against the pinned `EXPECTED_SIGNING_SHA256` workflow value and **fails
+the build on any mismatch** — a signature drift can never be published
+silently.
 
-1. **Repository secrets** (preferred, proper upload key): if
-   `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
-   `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` are set, CI decodes the
-   keystore and writes `android/key.properties` in each app.
-2. **Stable cached debug keystore**: otherwise CI generates a debug
-   keystore once, stores it in the Actions cache
-   (`addendance-stable-signing-v1`), and reuses it for every build.
-   A weekly `keep-signing-cache-warm.yml` workflow touches the cache
-   so GitHub does not evict it (7-day inactivity rule).
+Why not the previous Actions-cache debug keystore? Cache entries are
+branch-scoped and expire after 7 days without access; whenever CI
+regenerated the keystore, the new signature made Android refuse the
+update with "App not installed" on phones that already had the app.
+That cache mechanism (and the `SIGNING_*` secrets path) was removed in
+v1.0.6.
 
-To use a real upload key (recommended long-term), generate one with
-`keytool -genkeypair -v -keystore upload.p12 -alias addendance -keyalg RSA -keysize 2048 -validity 10000`,
- base64-encode it, and add the four secrets above in
-Settings -> Secrets and variables -> Actions. Back up the keystore and
-passwords securely — losing them means a one-time reinstall for users.
+One-time consequence of the v1.0.6 key unification: phones with a
+pre-v1.0.6 build must uninstall the old app ONCE, then install v1.0.6;
+every later update (all signed with the committed key) installs over
+it normally. Server-side data is unaffected by uninstall/reinstall;
+only unsynced local outbox entries would be lost, so sync first when
+online.
 
-## Proper signing via secrets (preferred long-term)
-
-1. `keytool -genkey -v -keystore upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
-2. Create `admin_app/android/key.properties` (and the same for
-   `employee_app/`) with `storePassword`, `keyPassword`, `keyAlias`,
-   `storeFile` — **never commit** these (already git-ignored).
-3. Reference them from `app/build.gradle.kts` (`signingConfigs`) instead of
-   the debug config. Back up the keystore + passwords securely; losing them
-   means employees cannot update in place.
+Security note: this repository is public, so treat the committed key as
+public. Only ever distribute APKs from this repository's official
+GitHub Releases, and never install ADDENDANCE APKs from other sources.
 
 ## Publishing a new Employee APK version
 
