@@ -280,5 +280,17 @@ change and in-place update install: **Not Tested** (no device in sandbox).
   Calculate).
 - **App names:** launcher labels + home AppBar titles changed to
   **Attendance Admin** / **Attendance Employee**.
+- **Main Dashboard redesign (single tab, like the reference image):**
+  year/month/employee filters + Refresh/Clear, stat cards (Employees,
+  Working Time, Entries, Leaves, Weekly Off), quick Add Entry form
+  (date/employee/in/out/leave/note; leave uses admin_mark_leave,
+  attendance uses new admin_add_attendance), per-employee summary
+  table (Present/Leave/Weekly Off/Total Off/Working Time + TOTAL row)
+  from get_employee_month_summary, and an All Entries table with
+  Edit (existing audited dialog) and Delete (new
+  admin_delete_attendance, migration 0016 applied live and verified
+  in a rolled-back tx: create/upsert/delete/validation/role checks).
+  Responsive: stat grid adapts 2/3/5 columns, tables scroll
+  horizontally on phones, form wraps - dashboard + settings focus.
 - Evidence: CI builds incl. pinned-signature verification. On-device:
   **Not Tested** (no device in sandbox).
