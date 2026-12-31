@@ -15,7 +15,7 @@ class EmployeesScreen extends ConsumerStatefulWidget {
 
 class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   String _search = '';
-  bool _onlyActive = true;
+  String _statusFilter = 'all'; // 'all' | 'active' | 'inactive'
 
   @override
   Widget build(BuildContext context) {
@@ -42,11 +42,25 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                   ),
                   onChanged: (v) => setState(() => _search = v.toLowerCase()),
                 ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Active employees only'),
-                  value: _onlyActive,
-                  onChanged: (v) => setState(() => _onlyActive = v),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final f in const [
+                        ('all', 'All'),
+                        ('active', 'Active'),
+                        ('inactive', 'Inactive'),
+                      ])
+                        ChoiceChip(
+                          label: Text(f.$2),
+                          selected: _statusFilter == f.$1,
+                          onSelected: (_) =>
+                              setState(() => _statusFilter = f.$1),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -58,17 +72,34 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
               error: (e, _) => Center(child: Text('Error: $e')),
               data: (all) {
                 final list = all.where((e) {
-                  if (_onlyActive && e.employmentStatus != 'active') {
+                  if (_statusFilter != 'all' &&
+                      e.employmentStatus != _statusFilter) {
                     return false;
                   }
                   return e.fullName.toLowerCase().contains(_search) ||
-                      e.employeeCode.toLowerCase().contains(_search);
+                      e.employeeCode.toLowerCase().contains(_search) ||
+                      (e.phoneNumber ?? '').contains(_search);
                 }).toList();
                 if (list.isEmpty) {
                   return const Center(
-                      child: Text('No employees found. Tap "Add Employee".'));
+                      child: Text(
+                          'No employees match your search/filter.\nTry another name, ID or filter - or tap "Add Employee" to add one.'));
                 }
-                return ResponsiveCenter(
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ResponsiveCenter(
+                          maxWidth: 980,
+                          child: Text(
+                              'Showing ${list.length} of ${all.length} employees'),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ResponsiveCenter(
                   maxWidth: 980,
                   child: ListView.builder(
                   itemCount: list.length,
@@ -86,7 +117,9 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                         title: Text('${e.fullName}  (${e.employeeCode})'),
                         subtitle: Text(
                             '${e.employmentStatus.toUpperCase()} • ${e.salaryType.toUpperCase()}'
-                            '${e.salaryType == 'monthly' ? ' • ${fmtMoney(e.monthlySalary)}' : ''}'
+                            '${e.salaryType == 'monthly' ? ' • ${fmtMoney(e.monthlySalary)}/month' : ''}'
+                            '${e.salaryType == 'daily' ? ' • ${fmtMoney(e.dailySalary)}/day' : ''}'
+                            '${e.salaryType == 'hourly' ? ' • ${fmtMoney(e.hourlySalary)}/hour' : ''}'
                             '${e.phoneNumber != null ? ' • ${e.phoneNumber}' : ''}'),
                         trailing: PopupMenuButton<String>(
                           onSelected: (v) async {
@@ -129,6 +162,9 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                     );
                   },
                   ),
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

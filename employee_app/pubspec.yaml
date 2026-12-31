@@ -3,7 +3,7 @@ description: ADDENDANCE Employee app - time in/out, manual attendance
   entry, offline SQLite sync. One common APK for all employees of an
   organization.
 publish_to: none
-version: 1.0.7+8
+version: 1.0.8+9
 
 environment:
   sdk: ">=3.0.0 <4.0.0"

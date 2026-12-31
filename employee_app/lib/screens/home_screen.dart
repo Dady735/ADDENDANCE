@@ -27,6 +27,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   DateTime _now = DateTime.now();
   StreamSubscription<List<ConnectivityResult>>? _connSub;
   bool _busyAction = false;
+  DateTime _summaryMonth =
+      DateTime(DateTime.now().year, DateTime.now().month, 1);
 
   @override
   void initState() {
@@ -501,7 +503,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         minimumSize: const Size.fromHeight(52)),
                   ),
                   const SizedBox(height: 16),
-                  _monthlySummary(remote, today),
+                  _mySalarySummaryCard(),
                   const SizedBox(height: 16),
                   Text('Attendance History',
                       style: Theme.of(context).textTheme.titleLarge),
@@ -517,42 +519,156 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _monthlySummary(List<AttendanceRecord> remote, DateTime today) {
-    final thisMonth = remote
-        .where((r) =>
-            r.attendanceDate.year == today.year &&
-            r.attendanceDate.month == today.month)
-        .toList();
-    int countStatus(Set<String> s) =>
-        thisMonth.where((r) => s.contains(r.status)).length;
-    final present = countStatus({'present', 'half_day'});
-    final late = thisMonth.where((r) => r.lateMinutes > 0).length;
-    double hours = 0;
-    for (final r in thisMonth) {
-      hours += r.workingHours;
-    }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Monthly Summary — ${DateFormat('MMMM yyyy').format(today)}',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              Chip(label: Text('Present: $present')),
-              Chip(label: Text('Absent: ${countStatus({'absent'})}')),
-              Chip(label: Text('Leave: ${countStatus({'leave'})}')),
-              Chip(
-                  label: Text(
-                      'Holiday/Off: ${countStatus({'holiday', 'weekly_off'})}')),
-              Chip(label: Text('Late: $late')),
-              Chip(label: Text('Hours: ${hours.toStringAsFixed(1)}')),
-            ]),
-          ],
-        ),
+  String _salaryDuration(int minutes) {
+    if (minutes <= 0) return '0 min';
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (h == 0) return '$m min';
+    if (m == 0) return '${h}h';
+    return '${h}h ${m}m';
+  }
+
+  Widget _salaryRow(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          Text(value,
+              style: bold ? const TextStyle(fontWeight: FontWeight.bold) : null),
+        ],
       ),
+    );
+  }
+
+  /// My salary summary for the selected month (server RPC
+  /// get_my_month_summary - the same calculation the admin sees):
+  /// Salary / Late / Leave / Cut / Final Salary.
+  Widget _mySalarySummaryCard() {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: () async {
+        final res = await SupabaseService.client.rpc('get_my_month_summary',
+            params: {'p_salary_month': dateOnlyIso(_summaryMonth)});
+        return Map<String, dynamic>.from(res as Map);
+      }(),
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          );
+        }
+        if (snap.hasError) {
+          return const Card(
+            child: ListTile(
+              title: Text('My salary summary unavailable'),
+              subtitle: Text(
+                  'Connect to the internet to see your salary. Your attendance history below is still saved on this device.'),
+            ),
+          );
+        }
+        final s = snap.data!;
+        double numOf(String k) => ((s[k] as num?) ?? 0).toDouble();
+        int intOf(String k) => ((s[k] as num?) ?? 0).toInt();
+        String days(int n) => '$n day${n == 1 ? '' : 's'}';
+        final lateMins = intOf('late_minutes');
+        final earlyMins = intOf('early_minutes');
+        final totalDed = numOf('total_deduction');
+        final overtime = numOf('overtime_amount');
+        final adjustments = numOf('other_adjustments');
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.chevron_left),
+                      tooltip: 'Previous month',
+                      onPressed: () => setState(() => _summaryMonth =
+                          DateTime(_summaryMonth.year, _summaryMonth.month - 1, 1)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${DateFormat('MMMM yyyy').format(_summaryMonth)} \u2014 My Salary',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.chevron_right),
+                      tooltip: 'Next month',
+                      onPressed: () => setState(() => _summaryMonth =
+                          DateTime(_summaryMonth.year, _summaryMonth.month + 1, 1)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                _salaryRow('Salary', fmtMoney(numOf('base_salary')), bold: true),
+                _salaryRow('Present', days(intOf('present_days'))),
+                _salaryRow(
+                    'Late',
+                    lateMins > 0
+                        ? '${_salaryDuration(lateMins)} (${days(intOf('late_days'))})'
+                        : 'On time'),
+                _salaryRow(
+                    'Early leaving',
+                    earlyMins > 0
+                        ? '${_salaryDuration(earlyMins)} (${days(intOf('early_days'))})'
+                        : 'On time'),
+                _salaryRow('Leave - paid', days(intOf('paid_leave_days'))),
+                _salaryRow('Leave - unpaid', days(intOf('unpaid_leave_days'))),
+                _salaryRow('Absent', days(intOf('absent_days'))),
+                if (intOf('paid_holidays') > 0)
+                  _salaryRow('Paid holidays', days(intOf('paid_holidays'))),
+                const Divider(height: 20),
+                if (totalDed <= 0 && overtime <= 0 && adjustments == 0)
+                  _salaryRow('Money cut (deduction)', 'None')
+                else ...[
+                  if (numOf('late_deduction') > 0)
+                    _salaryRow('Cut for late', '-${fmtMoney(numOf('late_deduction'))}'),
+                  if (numOf('early_departure_deduction') > 0)
+                    _salaryRow('Cut for early leaving',
+                        '-${fmtMoney(numOf('early_departure_deduction'))}'),
+                  if (numOf('absent_deduction') > 0)
+                    _salaryRow('Cut for absent / unpaid leave',
+                        '-${fmtMoney(numOf('absent_deduction'))}'),
+                  if (overtime > 0)
+                    _salaryRow('Overtime added', '+${fmtMoney(overtime)}'),
+                  if (adjustments != 0)
+                    _salaryRow(
+                        'Other adjustments',
+                        '${adjustments > 0 ? '+' : '-'}${fmtMoney(adjustments.abs())}'),
+                  _salaryRow('Total cut', '-${fmtMoney(totalDed)}', bold: true),
+                ],
+                const Divider(height: 20),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Final salary (estimated)',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                    Text(fmtMoney(numOf('final_payable')),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
+                            ?.copyWith(fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Estimated automatically from your attendance.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
