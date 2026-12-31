@@ -24,6 +24,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
   late final TabController _tabs;
   DateTime _salaryMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
   bool _calculating = false;
+  Future<Map<String, dynamic>>? _summaryFuture;
 
   @override
   void initState() {
@@ -48,6 +49,9 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
         },
       );
       ref.read(adminRefreshProvider.notifier).state++;
+      if (mounted) {
+        setState(() => _summaryFuture = _loadSummary(widget.employee));
+      }
       if (!mounted) return;
       final payable =
           res is Map ? res['final_payable']?.toString() ?? '—' : '—';
@@ -134,7 +138,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
   /// final calculated record).
   Widget _monthSummaryCard(BuildContext context, Employee emp) {
     return FutureBuilder<Map<String, dynamic>>(
-      future: _loadSummary(emp),
+      future: _summaryFuture ??= _loadSummary(emp),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return const Card(
@@ -172,8 +176,11 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
                     IconButton(
                       icon: const Icon(Icons.chevron_left),
                       tooltip: 'Previous month',
-                      onPressed: () => setState(() => _salaryMonth =
-                          DateTime(_salaryMonth.year, _salaryMonth.month - 1, 1)),
+                      onPressed: () => setState(() {
+                        _salaryMonth =
+                            DateTime(_salaryMonth.year, _salaryMonth.month - 1, 1);
+                        _summaryFuture = _loadSummary(emp);
+                      }),
                     ),
                     Expanded(
                       child: Text(
@@ -185,8 +192,11 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
                     IconButton(
                       icon: const Icon(Icons.chevron_right),
                       tooltip: 'Next month',
-                      onPressed: () => setState(() => _salaryMonth =
-                          DateTime(_salaryMonth.year, _salaryMonth.month + 1, 1)),
+                      onPressed: () => setState(() {
+                        _salaryMonth =
+                            DateTime(_salaryMonth.year, _salaryMonth.month + 1, 1);
+                        _summaryFuture = _loadSummary(emp);
+                      }),
                     ),
                   ],
                 ),
