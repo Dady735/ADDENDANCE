@@ -314,13 +314,16 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
     final currentC = TextEditingController();
     final newC = TextEditingController();
     final confirmC = TextEditingController();
+    final autofillKey = GlobalKey<AutofillGroupState>();
     String? error;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Change My Password'),
-          content: ConstrainedBox(
+          content: AutofillGroup(
+            key: autofillKey,
+            child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -329,6 +332,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                 TextField(
                   controller: currentC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.currentPassword],
                   decoration: const InputDecoration(
                       labelText: 'Current Password',
                       border: OutlineInputBorder()),
@@ -337,6 +341,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                 TextField(
                   controller: newC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'New Password (min 6 characters)',
                       border: OutlineInputBorder()),
@@ -345,6 +350,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                 TextField(
                   controller: confirmC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'Confirm New Password',
                       border: OutlineInputBorder()),
@@ -358,6 +364,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                   ),
               ],
             ),
+          ),
           ),
           actions: [
             TextButton(
@@ -381,6 +388,9 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                       'New password and confirmation do not match.');
                   return;
                 }
+                try {
+                  autofillKey.currentState?.finishAutofillContext();
+                } catch (_) {}
                 var online = true;
                 try {
                   await SupabaseService.client

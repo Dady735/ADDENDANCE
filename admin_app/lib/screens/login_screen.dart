@@ -13,6 +13,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _autofillKey = GlobalKey<AutofillGroupState>();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _busy = false;
@@ -28,6 +29,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
+    try {
+      _autofillKey.currentState?.finishAutofillContext();
+    } catch (_) {}
     setState(() {
       _busy = true;
       _error = null;
@@ -57,6 +61,8 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.all(24),
             child: Form(
               key: _formKey,
+              child: AutofillGroup(
+              key: _autofillKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
 mainAxisSize: MainAxisSize.min,
@@ -78,6 +84,7 @@ mainAxisSize: MainAxisSize.min,
                   TextFormField(
                     controller: _emailCtrl,
                     keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.username, AutofillHints.email],
                     decoration: const InputDecoration(
                       labelText: 'Admin Email',
                       prefixIcon: Icon(Icons.email_outlined),
@@ -90,6 +97,7 @@ mainAxisSize: MainAxisSize.min,
                   TextFormField(
                     controller: _passCtrl,
                     obscureText: _obscure,
+                    autofillHints: const [AutofillHints.password],
                     decoration: InputDecoration(
                       labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline),
@@ -140,6 +148,7 @@ mainAxisSize: MainAxisSize.min,
                     textAlign: TextAlign.center,
                   ),
                 ],
+              ),
               ),
               ),
             ),

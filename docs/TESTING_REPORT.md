@@ -200,3 +200,19 @@ change and in-place update install: **Not Tested** (no device in sandbox).
 - On-device install-over-update after the one-time v1.0.6 reinstall:
   **Not Tested** (no device in sandbox) — mechanism enforced by CI
   fingerprint pin; release run evidence on GitHub Actions tag v1.0.6.
+
+## v1.0.7 — system autofill on login/password/forms (2026-12-31)
+
+- Both login screens wrapped in `AutofillGroup` with username/email +
+  password hints; submitting login calls `finishAutofillContext()` so
+  the platform password manager (Google Password Manager, Samsung Pass,
+  etc.) offers to save/fill the credential.
+- Bootstrap (first setup), Add/Edit Employee (name, phone, employee ID
+  hints; initial/reset passwords obscured + newPassword hints) and both
+  Change Password dialogs (currentPassword / newPassword hints) got the
+  same treatment.
+- The committed stable signing key (v1.0.6+) keeps the credential
+  association stable across updates.
+- Evidence: CI build of both APKs incl. signature-pin verification.
+  On-device autofill save/fill prompt: **Not Tested** (no device in
+  sandbox; depends on the phone's autofill service being enabled).

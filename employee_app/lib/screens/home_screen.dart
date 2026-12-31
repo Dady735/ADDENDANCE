@@ -183,13 +183,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final currentC = TextEditingController();
     final newC = TextEditingController();
     final confirmC = TextEditingController();
+    final autofillKey = GlobalKey<AutofillGroupState>();
     String? error;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Change Password'),
-          content: ConstrainedBox(
+          content: AutofillGroup(
+            key: autofillKey,
+            child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -198,6 +201,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 TextField(
                   controller: currentC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.currentPassword],
                   decoration: const InputDecoration(
                       labelText: 'Current Password',
                       border: OutlineInputBorder()),
@@ -206,6 +210,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 TextField(
                   controller: newC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'New Password (min 6 characters)',
                       border: OutlineInputBorder()),
@@ -214,6 +219,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 TextField(
                   controller: confirmC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'Confirm New Password',
                       border: OutlineInputBorder()),
@@ -227,6 +233,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
               ],
             ),
+          ),
           ),
           actions: [
             TextButton(
@@ -250,6 +257,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       'New password and confirmation do not match.');
                   return;
                 }
+                try {
+                  autofillKey.currentState?.finishAutofillContext();
+                } catch (_) {}
                 try {
                   final conn = await Connectivity().checkConnectivity();
                   if (conn.contains(ConnectivityResult.none)) {
