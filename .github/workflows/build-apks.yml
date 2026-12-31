@@ -85,7 +85,7 @@ jobs:
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-admin.log 2>&1 \
-            || { grep -E "error:|Error:|FAILURE|What went wrong|Caused by:|FAILED|Exception" /tmp/build-admin.log | head -60 | while IFS= read -r l; do echo "::error::$l"; done; tail -80 /tmp/build-admin.log; exit 1; }
+            || { echo "::error::=== ADMIN BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-admin.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|error:|e: |Caused by:" /tmp/build-admin.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-admin.log; exit 1; }
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Admin.apk
 
@@ -118,7 +118,7 @@ jobs:
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-employee.log 2>&1 \
-            || { grep -E "error:|Error:|FAILURE|What went wrong|Caused by:|FAILED|Exception" /tmp/build-employee.log | head -60 | while IFS= read -r l; do echo "::error::$l"; done; tail -80 /tmp/build-employee.log; exit 1; }
+            || { echo "::error::=== EMPLOYEE BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-employee.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|error:|e: |Caused by:" /tmp/build-employee.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-employee.log; exit 1; }
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Employee.apk
 
