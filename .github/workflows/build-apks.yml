@@ -7,7 +7,7 @@ name: Build Release APKs
 # Supabase config is supplied via repository variables:
 #   SUPABASE_URL, SUPABASE_ANON_KEY (publishable/anon key only — never
 #   the service-role key). Fallbacks below point at the connected
-#   project so a plain run works out of the box.
+#   project's public URL + publishable key so a plain run works.
 
 on:
   workflow_dispatch:
@@ -34,8 +34,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle (for android wrapper generation)
+      - name: Set up Gradle 8.7 (wrapper generation)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -43,6 +45,12 @@ jobs:
           flutter-version: "3.24.5"
           channel: stable
           cache: true
+
+      - name: Tool versions
+        run: |
+          flutter --version
+          java -version
+          gradle --version
 
       - name: Supabase REST smoke check (reachability)
         continue-on-error: true
@@ -54,30 +62,56 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"email":"nobody@example.com","password":"wrong-password"}' || true
 
-      - name: Build Admin APK
+      # ---------------- Admin ----------------
+      - name: Admin - pub get
+        working-directory: admin_app
+        run: flutter pub get
+
+      - name: Admin - gradle wrapper
         working-directory: admin_app
         run: |
-          set -e
-          flutter pub get
           FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_SDK" "${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
-          (cd android && gradle wrapper --gradle-version 8.7 --distribution-type all)
-          flutter analyze --no-fatal-warnings --no-fatal-infos || true
+          cat android/local.properties
+          cd android && gradle wrapper --gradle-version 8.7 --distribution-type all
+          ls -la gradle/wrapper/ gradlew
+
+      - name: Admin - analyze (non-blocking)
+        working-directory: admin_app
+        continue-on-error: true
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos || true
+
+      - name: Admin - build APK
+        working-directory: admin_app
+        run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Admin.apk
 
-      - name: Build Employee APK
+      # ---------------- Employee ----------------
+      - name: Employee - pub get
+        working-directory: employee_app
+        run: flutter pub get
+
+      - name: Employee - gradle wrapper
         working-directory: employee_app
         run: |
-          set -e
-          flutter pub get
           FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_SDK" "${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
-          (cd android && gradle wrapper --gradle-version 8.7 --distribution-type all)
-          flutter analyze --no-fatal-warnings --no-fatal-infos || true
+          cat android/local.properties
+          cd android && gradle wrapper --gradle-version 8.7 --distribution-type all
+          ls -la gradle/wrapper/ gradlew
+
+      - name: Employee - analyze (non-blocking)
+        working-directory: employee_app
+        continue-on-error: true
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos || true
+
+      - name: Employee - build APK
+        working-directory: employee_app
+        run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
