@@ -164,3 +164,20 @@ employees must use the new code.
   compilation; open one export per format on a phone to confirm layout).
 - Push notifications are out of scope (not requested); version checks are
   pull-based at app start.
+
+## v1.0.5 — password change + working update check (2026-12-31)
+
+- Employee app: overflow menu → **Change Password** (verifies current
+  password, then updates it; needs internet).
+- Admin app: APK & Settings → **Change My Password** (same verified flow).
+  Admin reset of an *employee's* password already existed
+  (`admin_reset_employee_password`) for forgotten-password cases.
+- Admin **Check for Newer Version** previously only reloaded screen data;
+  it now compares the installed build number with `app_versions` and
+  offers the APK download. Both apps copy the download link to the
+  clipboard if no browser handles it.
+
+Evidence: CI run 52943118239 (branch) and release run 52944283681
+(tag v1.0.5) built both APKs successfully; `app_versions` code-5 rows
+registered pointing at the v1.0.5 release assets. On-device password
+change and in-place update install: **Not Tested** (no device in sandbox).
