@@ -67,6 +67,25 @@ Nothing below claims a pass for a check that was not actually run.
    `greatest(month_start, joining_date)`; settings resolved as-of the day /
    period end).
 
+5. **Real-device employee login returned HTTP 500**
+   `Database error querying schema` (reported 2026-12-31 with a screenshot).
+   Root cause: `bootstrap_admin`/`admin_create_employee` insert `auth.users`
+   rows via SQL leaving `confirmation_token`, `recovery_token`,
+   `email_change_token_new`, `email_change` NULL, while GoTrue-created
+   users always store `''` there; GoTrue fails scanning NULLs on every
+   password sign-in. Proven by an A/B REST login test from CI: NULL-token
+   account → HTTP 500 (identical body), `''`-token account → HTTP 200.
+   Fix: migration 0009 (backfill NULL→`''` + BEFORE INSERT trigger).
+   Post-fix verification: the previously failing account style → HTTP 200;
+   the real `mettwear.emp001` account with a wrong password → HTTP 400
+   `invalid_credentials` (password check reached; previously 500).
+   The account the administrator bootstrapped over a pre-existing
+   GoTrue-created user was unaffected, which is why Admin login worked.
+   This also upgrades test cases 1–2 from *Blocked by Environment* to
+   *Passed (REST, via CI)* for the employee path shape; logging in as the
+   real EMP001 with his correct password remains for the owner to confirm
+   on-device (password known only to the administrator).
+
 ## CI APK build
 
 - Workflow: `.github/workflows/build-apks.yml`.
