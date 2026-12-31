@@ -27,6 +27,13 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   DateTime _date = DateTime.now();
   TimeOfDay _timeIn = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay _timeOut = const TimeOfDay(hour: 18, minute: 0);
+
+  /// Time Out is OPTIONAL. An employee who is still at the office (or who
+  /// only remembers their Time In) can save a manual entry with Time In
+  /// only; the switch below adds Time Out when the employee has left.
+  /// Defaults OFF for today; choosing a past date turns it ON (that day
+  /// is presumably complete), and the employee can toggle it either way.
+  bool _includeTimeOut = false;
   final _notesCtrl = TextEditingController();
   bool _busy = false;
 
@@ -73,7 +80,15 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
           ? today.add(const Duration(days: 30))
           : today,
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked != null) {
+      setState(() {
+        _date = picked;
+        final pickedDay = DateTime(picked.year, picked.month, picked.day);
+        // Today -> employee may still be at office, Time Out OFF by default.
+        // Past date -> day is complete, Time Out ON by default.
+        _includeTimeOut = pickedDay.isBefore(today);
+      });
+    }
   }
 
   Future<void> _pickTime(bool isIn) async {
@@ -94,9 +109,11 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   Future<void> _save() async {
     final inDt = combineDateTime(
         _date, TimeOfDayValue(_timeIn.hour, _timeIn.minute));
-    final outDt = combineDateTime(
-        _date, TimeOfDayValue(_timeOut.hour, _timeOut.minute));
-    if (!outDt.isAfter(inDt)) {
+    final DateTime? outDt = _includeTimeOut
+        ? combineDateTime(
+            _date, TimeOfDayValue(_timeOut.hour, _timeOut.minute))
+        : null;
+    if (outDt != null && !outDt.isAfter(inDt)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Time Out must be after Time In.')));
       return;
@@ -153,7 +170,8 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
             'Forgot to clock in? Enter the attendance yourself — '
             'no administrator approval is required. The entry is saved '
             'immediately (or synced automatically when you are back online) '
-            'and marked as MANUAL.',
+            'and marked as MANUAL. Time In is enough if you are still at '
+            'the office — Time Out is optional (switch below).',
           ),
           const SizedBox(height: 20),
           ListTile(
@@ -180,16 +198,28 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
             onTap: () => _pickTime(true),
           ),
           const SizedBox(height: 12),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Include Time Out'),
+            subtitle: Text(_includeTimeOut
+                ? 'You have left — Time Out will be saved with this entry.'
+                : 'Still at the office? Leave this OFF and save with Time In only.'),
+            value: _includeTimeOut,
+            onChanged: (v) => setState(() => _includeTimeOut = v),
+          ),
           ListTile(
+            enabled: _includeTimeOut,
             leading: const Icon(Icons.logout),
-            title: const Text('Time Out'),
-            subtitle: Text(_timeOut.format(context)),
+            title: const Text('Time Out (optional)'),
+            subtitle: Text(_includeTimeOut
+                ? _timeOut.format(context)
+                : 'Not included'),
             trailing: const Icon(Icons.edit),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
                     color: Theme.of(context).colorScheme.outline)),
-            onTap: () => _pickTime(false),
+            onTap: _includeTimeOut ? () => _pickTime(false) : null,
           ),
           const SizedBox(height: 16),
           TextField(
