@@ -86,6 +86,18 @@ Nothing below claims a pass for a check that was not actually run.
    real EMP001 with his correct password remains for the owner to confirm
    on-device (password known only to the administrator).
 
+6. **Updating the Employee APK failed with Android's "App not installed"**
+   (reported 2026-12-31 on v1.0.1). Root cause: release builds used the
+   per-runner debug signing key, so each CI build had a different
+   signature and Android refuses to install it over an existing app
+   with a different signature. Fix: stable signing — CI reuses one
+   keystore from the Actions cache (`addendance-stable-signing-v1`,
+   kept warm weekly), or `SIGNING_*` repository secrets if configured;
+   `app/build.gradle.kts` prefers `key.properties` when present.
+   Users must uninstall a pre-v1.0.2 build **once**; v1.0.2+ updates
+   install over normally. Server data is unaffected by uninstall;
+   only unsynced offline queue entries on that phone would be lost.
+
 ## CI APK build
 
 - Workflow: `.github/workflows/build-apks.yml`.
