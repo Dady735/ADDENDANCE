@@ -4,9 +4,18 @@ name: Build Release APKs
 # uploads them as workflow artifacts. Tagging a release (v*) also
 # publishes them on a GitHub Release for direct download.
 #
-# Supabase config is supplied via repository variables:
-#   SUPABASE_URL, SUPABASE_ANON_KEY (publishable/anon key only - never
-#   the service-role key). Fallbacks below point at the connected
+# Signing (important for in-place updates):
+#   Preferred: repository secrets SIGNING_KEYSTORE_BASE64,
+#   SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD
+#   (a stable upload keystore). If they are not set, CI generates ONE
+#   debug keystore and reuses it through the Actions cache, so every
+#   build has the same signature and updates install over previous
+#   versions ("App not installed" signature-mismatch fix). A weekly
+#   keepalive workflow touches the cache to avoid eviction.
+#
+# Supabase config: repository variables SUPABASE_URL /
+#   SUPABASE_ANON_KEY (publishable/anon key only - never the
+#   service-role key). Fallbacks below point at the connected
 #   project's public URL + publishable key so a plain run works.
 
 on:
@@ -46,6 +55,54 @@ jobs:
           flutter --version
           java -version
 
+      # ---------- Stable signing ----------
+      - name: Prepare signing from secrets (if configured)
+        id: signing
+        env:
+          KS_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/signing.p12"
+            for app in admin_app employee_app; do
+              {
+                echo "storeFile=$RUNNER_TEMP/signing.p12"
+                echo "storePassword=$KS_PASS"
+                echo "keyAlias=$KS_ALIAS"
+                echo "keyPassword=$KS_KEYPASS"
+              } > "$GITHUB_WORKSPACE/$app/android/key.properties"
+            done
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Stable release signing from secrets: ENABLED"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "No SIGNING_* secrets: using stable cached debug keystore"
+          fi
+
+      - name: Restore stable signing keystore (cache)
+        if: steps.signing.outputs.configured != 'true'
+        id: signcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: addendance-stable-signing-v1
+
+      - name: Generate stable debug keystore (first time only)
+        if: steps.signing.outputs.configured != 'true' && steps.signcache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -v -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          echo "::warning::Generated NEW stable signing keystore; it will be cached and reused by all future builds"
+
+      - name: Save stable signing keystore to cache
+        if: steps.signing.outputs.configured != 'true' && steps.signcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: addendance-stable-signing-v1
+
       - name: Supabase REST smoke check (reachability)
         continue-on-error: true
         run: |
@@ -74,7 +131,6 @@ jobs:
           chmod +x "$GITHUB_WORKSPACE/admin_app/android/gradlew"
           sed -i -E "s#gradle-[0-9.]+-(all|bin)\.zip#gradle-8.7-all.zip#" "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/gradle-wrapper.properties"
           grep distributionUrl "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/gradle-wrapper.properties"
-          ls -la "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/" "$GITHUB_WORKSPACE/admin_app/android/gradlew"
 
       - name: Admin - analyze (non-blocking)
         working-directory: admin_app
@@ -113,7 +169,6 @@ jobs:
           chmod +x "$GITHUB_WORKSPACE/employee_app/android/gradlew"
           sed -i -E "s#gradle-[0-9.]+-(all|bin)\.zip#gradle-8.7-all.zip#" "$GITHUB_WORKSPACE/employee_app/android/gradle/wrapper/gradle-wrapper.properties"
           grep distributionUrl "$GITHUB_WORKSPACE/employee_app/android/gradle/wrapper/gradle-wrapper.properties"
-          ls -la "$GITHUB_WORKSPACE/employee_app/android/gradle/wrapper/" "$GITHUB_WORKSPACE/employee_app/android/gradlew"
 
       - name: Employee - analyze (non-blocking)
         working-directory: employee_app
@@ -155,9 +210,13 @@ jobs:
         with:
           files: dist/*.apk
           body: |
-            ADDENDANCE release APKs (debug-signed release builds so they
-            install directly; configure your own upload keystore for
-            store distribution - see docs/BUILD_AND_RELEASE.md).
+            ADDENDANCE release APKs. All builds are signed with one stable
+            key (cached in CI / SIGNING_* secrets), so updates install
+            directly over previous versions. NOTE: installs built before
+            v1.0.2 used a different per-build debug signature - uninstall
+            such an old build ONCE, then install this release; all future
+            updates will install over it normally (see
+            docs/BUILD_AND_RELEASE.md).
 
             - ADDENDANCE-Admin.apk - applicationId com.company.attendance.admin
             - ADDENDANCE-Employee.apk - applicationId com.company.attendance.employee

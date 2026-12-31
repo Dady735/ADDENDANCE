@@ -5,6 +5,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val keystorePropsFile = rootProject.file("key.properties")
+val keystoreProps = java.util.Properties()
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(keystorePropsFile.inputStream())
+}
+
 android {
     namespace = "com.company.attendance.admin"
     compileSdk = flutter.compileSdkVersion
@@ -27,12 +33,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            // Used only when android/key.properties exists (CI writes it from
+            // the SIGNING_* repository secrets). Otherwise falls back to the
+            // stable cached debug keystore (see workflow) so that updates
+            // always install over previous builds.
+            if (keystorePropsFile.exists()) {
+                storeFile = file(keystoreProps.getProperty("storeFile")!!)
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Debug signing so the release APK is installable out of the box.
-            // For Play Store distribution, configure a proper upload keystore
-            // (see docs/BUILD_AND_RELEASE.md).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (keystorePropsFile.exists()) "release" else "debug"
+            )
         }
     }
 }

@@ -1,0 +1,34 @@
+name: Keep signing cache warm
+
+# The stable APK signing keystore lives in the Actions cache
+# (addendance-stable-signing-v1). GitHub evicts unused caches after
+# 7 days, which would force a new key (and a one-time uninstall on
+# employee phones). This weekly job simply restores the cache to keep
+# it active. See docs/BUILD_AND_RELEASE.md.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore stable signing keystore cache
+        id: signcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: addendance-stable-signing-v1
+      - name: Confirm
+        run: |
+          if [ -f ~/.android/debug.keystore ]; then
+            echo "Signing cache present and touched."
+            ls -la ~/.android/debug.keystore
+          else
+            echo "::warning::Signing cache MISS - next APK build will generate a new key (phones would need one-time reinstall)"
+          fi

@@ -15,6 +15,7 @@ build/
 key.properties
 *.jks
 *.keystore
+*.p12
 
 # Environment / secrets
 .env

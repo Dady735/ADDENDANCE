@@ -50,10 +50,32 @@ Workflow: `.github/workflows/build-apks.yml`
   Variables`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`. The workflow falls back
   to the connected project's URL + publishable key.
 
-Release builds use the **debug signing key** so the APKs install directly
-(sideloading). This is deliberate for internal distribution.
+Release builds are signed with **one stable key** so updates always
+install over previous versions. (Before v1.0.2, each CI runner used its
+own random debug key, which caused Android's "App not installed"
+signature-mismatch error when updating — fixed by the stable-key setup
+below. One-time consequence: uninstall a pre-v1.0.2 build once, install
+v1.0.2+, and every later update installs over it normally.)
 
-## Proper signing for store distribution (optional)
+CI signing resolution order:
+
+1. **Repository secrets** (preferred, proper upload key): if
+   `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
+   `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` are set, CI decodes the
+   keystore and writes `android/key.properties` in each app.
+2. **Stable cached debug keystore**: otherwise CI generates a debug
+   keystore once, stores it in the Actions cache
+   (`addendance-stable-signing-v1`), and reuses it for every build.
+   A weekly `keep-signing-cache-warm.yml` workflow touches the cache
+   so GitHub does not evict it (7-day inactivity rule).
+
+To use a real upload key (recommended long-term), generate one with
+`keytool -genkeypair -v -keystore upload.p12 -alias addendance -keyalg RSA -keysize 2048 -validity 10000`,
+ base64-encode it, and add the four secrets above in
+Settings -> Secrets and variables -> Actions. Back up the keystore and
+passwords securely — losing them means a one-time reinstall for users.
+
+## Proper signing via secrets (preferred long-term)
 
 1. `keytool -genkey -v -keystore upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
 2. Create `admin_app/android/key.properties` (and the same for
