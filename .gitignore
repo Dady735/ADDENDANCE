@@ -1,0 +1,30 @@
+# Flutter / Dart build artifacts
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+build/
+**/build/
+*.iml
+.idea/
+.vscode/
+
+# Android local config & signing secrets (never commit)
+**/android/local.properties
+key.properties
+*.jks
+*.keystore
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Generated outputs
+dist/
+*.apk
+
+# Local tooling caches
+.cache/
+.turbo/
