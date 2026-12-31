@@ -30,7 +30,7 @@ Nothing below claims a pass for a check that was not actually run.
 | 2 | Employee login | **Blocked by Environment** | `employee_login_identifier('TEST01','EMP001')` → `test01.emp001@attendance.local` ✅ (RPC level). Same REST caveat as #1; email identities backfilled by migration 0006. |
 | 3 | Employee creation | **Passed (DB/RPC)** | `admin_create_employee` created EMP001/EMP002 with auth user + profile + schedule + salary settings in one transaction. |
 | 4 | Employee activation | **Passed (DB/RPC)** | `admin_update_employee` toggles `employment_status` and profile `is_active`. |
-| 5 | Employee APK installation | **Blocked by Environment** | Release APK produced by CI; no physical device/emulator in sandbox to install on. APK is a standard debug-signed release build. |
+| 5 | Employee APK installation | **Blocked by Environment** | Release APK built & verified by CI (run 52918093154) and published on GitHub Release v1.0.0; no physical device/emulator in sandbox to install on. APK is a standard debug-signed release build. |
 | 6 | Organization pairing | **Passed (DB/RPC)** | Org code required for login resolution and enforced inside `submit_attendance_event` (mismatch rejected). Cross-org rows invisible under RLS. |
 | 7 | Time In | **Passed (DB/RPC)** | TIME_IN applied; late minutes computed (20m late after 15m grace). |
 | 8 | Time Out | **Passed (DB/RPC)** | TIME_OUT applied; working 475 min, early departure 30 min on the test day. |
@@ -69,10 +69,18 @@ Nothing below claims a pass for a check that was not actually run.
 
 ## CI APK build
 
-- Workflow: `.github/workflows/build-apks.yml` on branch
-  `arena/e0591d1d-addendance`.
-- Result: see the *Deliverables status* in the final summary / workflow run.
-  (Updated after the build completes.)
+- Workflow: `.github/workflows/build-apks.yml`.
+- Run `52918093154` (2026-12-31): **success** — `flutter pub get`,
+  `flutter analyze` (0 errors after fixes), and
+  `flutter build apk --release` passed for **both** apps; APKs verified
+  (valid zip/APK entries) and uploaded as the `ADDENDANCE-APKs` artifact.
+- Tag `v1.0.0` re-ran the same build and published a GitHub Release with
+  `ADDENDANCE-Admin.apk` and `ADDENDANCE-Employee.apk` attached.
+- Build issues found & fixed during CI bring-up: Gradle 8.3 wrapper vs
+  AGP 8.3.2 (force 8.7), `app_links` 6.4 build-script incompatibility
+  (pinned 6.3.2), `PackageInfo.versionName` → `version`, an unsupported
+  `pdf` TableHelper parameter, and a leftover helper call in the Employee
+  home screen. Final `flutter analyze`: no errors in either app.
 
 ## Not tested / follow-ups for the owner
 

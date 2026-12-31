@@ -124,5 +124,5 @@ same values with `--dart-define` (CI uses repository variables
 | Supabase schema + RLS + RPCs (migrations 0001–0008) | ✅ Applied & smoke-tested on the connected project |
 | Admin Flutter source | ✅ In this repo; CI build verifies |
 | Employee Flutter source | ✅ In this repo; CI build verifies |
-| Admin APK / Employee APK | ✅ Built by CI (see Releases/artifacts) — see testing report for device-install status |
+| Admin APK / Employee APK | ✅ Built by CI (run 52918093154), attached to GitHub Release `v1.0.0` — on-device install not tested (no device in sandbox; see testing report) |
 | Docs (schema/security, build, backup, versions, testing) | ✅ In `docs/` |
