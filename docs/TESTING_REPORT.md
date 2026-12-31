@@ -181,3 +181,22 @@ Evidence: CI run 52943118239 (branch) and release run 52944283681
 (tag v1.0.5) built both APKs successfully; `app_versions` code-5 rows
 registered pointing at the v1.0.5 release assets. On-device password
 change and in-place update install: **Not Tested** (no device in sandbox).
+
+## v1.0.6 — Employee ID email edit + permanent signing fix (2026-12-31)
+
+- **Email/Employee ID edit (migration 0012, applied live):** verified in a
+  rolled-back transaction with simulated admin/employee claims —
+  EMP001→EMP001X remapped `auth.users`, `auth.identities` and
+  `profiles` emails atomically; `employee_login_identifier` resolved the
+  new ID and rejected the old one; duplicate ID rejected; invalid format
+  rejected; employee-role caller rejected ("Administrator access
+  required"). Admin UI now warns + confirms before an ID change.
+- **Update-install bug:** replaced the fragile Actions-cache debug
+  keystore with ONE committed stable release key (`signing/`) used by
+  every build, and pinned its certificate SHA-256 in CI
+  (`EXPECTED_SIGNING_SHA256`): the build now FAILS if an APK signature
+  ever drifts, instead of publishing an update that phones refuse with
+  "App not installed". Both apps affected equally.
+- On-device install-over-update after the one-time v1.0.6 reinstall:
+  **Not Tested** (no device in sandbox) — mechanism enforced by CI
+  fingerprint pin; release run evidence on GitHub Actions tag v1.0.6.

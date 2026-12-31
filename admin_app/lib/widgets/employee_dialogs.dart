@@ -306,6 +306,15 @@ Future<void> showEditEmployeeDialog(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _textField(codeC, 'Employee ID'),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'Employee ID is the login ID. Changing it also changes the login email (orgcode.newid@attendance.local) - the employee will log in with the new ID (same password).',
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                  ),
+                ),
                 _textField(nameC, 'Full Name'),
                 _textField(phoneC, 'Phone Number', required: false),
                 ListTile(
@@ -354,6 +363,27 @@ Future<void> showEditEmployeeDialog(
           FilledButton(
             onPressed: () async {
               try {
+                final newCode = codeC.text.trim();
+                if (newCode.toLowerCase() !=
+                    emp.employeeCode.trim().toLowerCase()) {
+                  final ok = await showDialog<bool>(
+                    context: ctx,
+                    builder: (c2) => AlertDialog(
+                      title: const Text('Change Employee ID?'),
+                      content: Text(
+                          'Employee ID will change from ${emp.employeeCode} to $newCode.\n\nThe login email changes accordingly - the employee will log in with the new Employee ID (same password) from the next login.'),
+                      actions: [
+                        TextButton(
+                            onPressed: () => Navigator.pop(c2, false),
+                            child: const Text('Cancel')),
+                        FilledButton(
+                            onPressed: () => Navigator.pop(c2, true),
+                            child: const Text('Change ID & Save')),
+                      ],
+                    ),
+                  );
+                  if (ok != true) return;
+                }
                 await SupabaseService.client.rpc('admin_update_employee', params: {
                   'p_employee_id': emp.id,
                   'p_employee_code': codeC.text.trim(),

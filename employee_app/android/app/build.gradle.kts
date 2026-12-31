@@ -37,15 +37,20 @@ android {
 
     signingConfigs {
         create("release") {
-            // Used only when android/key.properties exists (CI writes it from
-            // the SIGNING_* repository secrets). Otherwise falls back to the
-            // stable cached debug keystore (see workflow) so that updates
-            // always install over previous builds.
+            // Used when android/key.properties exists. CI copies the
+            // project's committed stable signing config (signing/) there,
+            // so every release has the SAME signature and updates install
+            // over previous versions. Falls back to debug only for local
+            // development builds without key.properties.
             if (keystorePropsFile.exists()) {
                 storeFile = file(keystoreProps.getProperty("storeFile")!!)
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
+                val sf = storeFile!!.path
+                if (sf.endsWith(".p12") || sf.endsWith(".pkcs12")) {
+                    storeType = "PKCS12"
+                }
             }
         }
     }
