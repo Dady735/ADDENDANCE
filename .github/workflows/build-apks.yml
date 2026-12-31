@@ -79,7 +79,11 @@ jobs:
       - name: Admin - analyze (non-blocking)
         working-directory: admin_app
         continue-on-error: true
-        run: flutter analyze --no-fatal-warnings --no-fatal-infos || true
+        run: |
+          flutter analyze --no-fatal-warnings --no-fatal-infos > /tmp/analyze-admin.log 2>&1 || true
+          echo "::error::=== ADMIN ANALYZE ERRORS ==="
+          grep -E "error •|: Error:" /tmp/analyze-admin.log | head -120 | while IFS= read -r l; do echo "::error::$l"; done
+          tail -5 /tmp/analyze-admin.log
 
       - name: Admin - build APK
         working-directory: admin_app
@@ -87,7 +91,7 @@ jobs:
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-admin.log 2>&1 \
-            || { echo "::error::=== ADMIN BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-admin.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|error:|e: |Caused by:" /tmp/build-admin.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-admin.log; exit 1; }
+            || { echo "::error::=== ADMIN BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-admin.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|: Error:|error:|e: |Caused by:|isn't defined|not a constant|Expected a" /tmp/build-admin.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-admin.log; exit 1; }
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Admin.apk
 
@@ -114,7 +118,11 @@ jobs:
       - name: Employee - analyze (non-blocking)
         working-directory: employee_app
         continue-on-error: true
-        run: flutter analyze --no-fatal-warnings --no-fatal-infos || true
+        run: |
+          flutter analyze --no-fatal-warnings --no-fatal-infos > /tmp/analyze-employee.log 2>&1 || true
+          echo "::error::=== EMPLOYEE ANALYZE ERRORS ==="
+          grep -E "error •|: Error:" /tmp/analyze-employee.log | head -120 | while IFS= read -r l; do echo "::error::$l"; done
+          tail -5 /tmp/analyze-employee.log
 
       - name: Employee - build APK
         working-directory: employee_app
@@ -122,7 +130,7 @@ jobs:
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-employee.log 2>&1 \
-            || { echo "::error::=== EMPLOYEE BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-employee.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|error:|e: |Caused by:" /tmp/build-employee.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-employee.log; exit 1; }
+            || { echo "::error::=== EMPLOYEE BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-employee.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|: Error:|error:|e: |Caused by:|isn't defined|not a constant|Expected a" /tmp/build-employee.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-employee.log; exit 1; }
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Employee.apk
 
