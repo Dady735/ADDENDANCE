@@ -69,6 +69,39 @@ class PendingEvent {
         'p_original_entry_time': originalEntryTime,
       };
 
+  /// Sentinel so copyWith can explicitly set nullable fields back to null.
+  static const Object _unset = Object();
+
+  PendingEvent copyWith({
+    Object? timeIn = _unset,
+    Object? timeOut = _unset,
+    Object? notes = _unset,
+    bool? isOffline,
+    DateTime? deviceTimestamp,
+    DateTime? submittedAt,
+    String? originalEntryTime,
+    String? syncStatus,
+    int? retryCount,
+    Object? lastError = _unset,
+  }) =>
+      PendingEvent(
+        eventId: eventId,
+        eventType: eventType,
+        attendanceDate: attendanceDate,
+        timeIn: identical(timeIn, _unset) ? this.timeIn : timeIn as DateTime?,
+        timeOut:
+            identical(timeOut, _unset) ? this.timeOut : timeOut as DateTime?,
+        notes: identical(notes, _unset) ? this.notes : notes as String?,
+        isOffline: isOffline ?? this.isOffline,
+        deviceTimestamp: deviceTimestamp ?? this.deviceTimestamp,
+        submittedAt: submittedAt ?? this.submittedAt,
+        originalEntryTime: originalEntryTime ?? this.originalEntryTime,
+        syncStatus: syncStatus ?? this.syncStatus,
+        retryCount: retryCount ?? this.retryCount,
+        lastError:
+            identical(lastError, _unset) ? this.lastError : lastError as String?,
+      );
+
   factory PendingEvent.fromRow(Map<String, dynamic> r) => PendingEvent(
         eventId: r['event_id'].toString(),
         eventType: r['event_type'].toString(),
@@ -161,6 +194,27 @@ class LocalAttendanceDb {
     final rows =
         await d.query('pending_events', orderBy: 'created_at DESC');
     return rows.map(PendingEvent.fromRow).toList();
+  }
+
+  /// Overwrite a queued event (used when the employee edits a not-yet-synced
+  /// entry). The payload JSON is rebuilt from the event fields.
+  Future<void> updateEvent(PendingEvent e) async {
+    final d = await db;
+    final row = e.toRow()..remove('created_at');
+    await d.update(
+      'pending_events',
+      row,
+      where: 'event_id = ?',
+      whereArgs: [e.eventId],
+    );
+  }
+
+  /// Remove a queued event without syncing it (employee discards/corrects
+  /// an entry before it reaches the server).
+  Future<void> deleteEvent(String eventId) async {
+    final d = await db;
+    await d.delete('pending_events',
+        where: 'event_id = ?', whereArgs: [eventId]);
   }
 
   Future<void> markSynced(String eventId) async {

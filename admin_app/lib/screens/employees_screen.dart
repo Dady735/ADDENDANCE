@@ -30,7 +30,9 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
+            child: ResponsiveCenter(
+              maxWidth: 980,
+              child: Column(
               children: [
                 TextField(
                   decoration: const InputDecoration(
@@ -49,6 +51,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
               ],
             ),
           ),
+          ),
           Expanded(
             child: async.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -65,7 +68,9 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                   return const Center(
                       child: Text('No employees found. Tap "Add Employee".'));
                 }
-                return ListView.builder(
+                return ResponsiveCenter(
+                  maxWidth: 980,
+                  child: ListView.builder(
                   itemCount: list.length,
                   itemBuilder: (context, i) {
                     final e = list[i];
@@ -123,6 +128,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                       ),
                     );
                   },
+                  ),
                 );
               },
             ),

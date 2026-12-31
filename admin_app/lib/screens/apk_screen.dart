@@ -273,7 +273,9 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
     final apkUrl = _effectiveApkUrl;
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(
+      child: ResponsiveCenter(
+        maxWidth: 900,
+        child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Card(
@@ -422,6 +424,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                 ),
               ),
         ],
+        ),
       ),
     );
   }

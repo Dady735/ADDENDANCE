@@ -7,5 +7,6 @@ export 'src/config.dart';
 export 'src/format.dart';
 export 'src/local_db.dart';
 export 'src/models.dart';
+export 'src/responsive.dart';
 export 'src/supabase_service.dart';
 export 'src/sync_service.dart';

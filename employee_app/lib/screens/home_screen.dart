@@ -261,9 +261,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   (snapshot.hasData);
               // The stream emits quickly; treat initial 'none' cautiously
               // by also consulting the pending count chip only.
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
+              return ResponsiveCenter(
+                maxWidth: 760,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
                   if (!online)
                     Card(
                       color: Theme.of(context)
@@ -290,8 +292,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           Text('Employee ID: ${emp.employeeCode}'),
                           const SizedBox(height: 12),
                           Text(DateFormat('EEE, dd MMM yyyy').format(_now)),
-                          Text(DateFormat('hh:mm:ss a').format(_now),
-                              style: Theme.of(context).textTheme.displaySmall),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(DateFormat('hh:mm:ss a').format(_now),
+                                style:
+                                    Theme.of(context).textTheme.displaySmall),
+                          ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
@@ -367,8 +374,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Text('Attendance History',
                       style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 8),
-                  ..._historyTiles(context, remote, local),
-                ],
+                  ..._historyTiles(context, emp, remote, local),
+                  ],
+                ),
               );
             },
           );
@@ -416,71 +424,164 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  List<Widget> _historyTiles(
-      BuildContext context, List<AttendanceRecord> remote, List<PendingEvent> local) {
+  void _openEdit(Employee emp, {AttendanceRecord? record, PendingEvent? event}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ManualEntryScreen(
+            employee: emp, existingRecord: record, existingEvent: event),
+      ),
+    );
+  }
+
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  /// Edit (or delete) a not-yet-synced TIME IN / TIME OUT clock event.
+  Future<void> _editPendingClockEvent(PendingEvent e) async {
+    final isIn = e.eventType == 'TIME_IN';
+    final current = (isIn ? e.timeIn : e.timeOut) ?? e.deviceTimestamp;
+    var picked = TimeOfDay(hour: current.hour, minute: current.minute);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(isIn ? 'Edit Time In' : 'Edit Time Out'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                  'This entry has not synced yet. Fix the time here, or delete it.'),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(isIn ? 'Time In' : 'Time Out'),
+                subtitle: Text(picked.format(ctx)),
+                trailing: const Icon(Icons.edit),
+                onTap: () async {
+                  final t = await showTimePicker(
+                      context: ctx, initialTime: picked);
+                  if (t != null) setLocal(() => picked = t);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(ctx).colorScheme.error),
+              onPressed: () => Navigator.pop(ctx, 'delete'),
+              child: const Text('Delete'),
+            ),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, 'save'),
+                child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'delete') {
+      await LocalAttendanceDb.instance.deleteEvent(e.eventId);
+      bumpAttendance(ref);
+      _snack('Pending entry deleted.');
+    } else if (action == 'save') {
+      final dt = combineDateTime(
+          e.attendanceDate, TimeOfDayValue(picked.hour, picked.minute));
+      final now = DateTime.now();
+      final updated = isIn
+          ? e.copyWith(
+              timeIn: dt,
+              deviceTimestamp: now,
+              submittedAt: now,
+              syncStatus: 'pending',
+              retryCount: 0,
+              lastError: null)
+          : e.copyWith(
+              timeOut: dt,
+              deviceTimestamp: now,
+              submittedAt: now,
+              syncStatus: 'pending',
+              retryCount: 0,
+              lastError: null);
+      await LocalAttendanceDb.instance.updateEvent(updated);
+      await SyncService.syncPendingSilently();
+      bumpAttendance(ref);
+      _snack('Entry updated.');
+    }
+  }
+
+  List<Widget> _historyTiles(BuildContext context, Employee emp,
+      List<AttendanceRecord> remote, List<PendingEvent> local) {
     final remoteDates = remote.map((r) => dateOnlyIso(r.attendanceDate)).toSet();
     final tiles = <Widget>[];
     // Local not-yet-synced events first (visible immediately, offline-safe).
+    // Pending manual entries and clock events can be corrected/deleted here
+    // before they sync; conflicts keep the resolve dialog.
     for (final e in local) {
       if (remoteDates.contains(dateOnlyIso(e.attendanceDate)) &&
           e.syncStatus != 'conflict') {
         continue; // server copy exists; local duplicate hidden
       }
+      final isConflict = e.syncStatus == 'conflict';
+      final isManual = e.eventType == 'MANUAL_ENTRY';
+      void onTap() {
+        if (isConflict) {
+          _resolveConflict(e);
+        } else if (isManual) {
+          _openEdit(emp, event: e);
+        } else {
+          _editPendingClockEvent(e);
+        }
+      }
+
       tiles.add(Card(
         child: ListTile(
           leading: Icon(
-            e.syncStatus == 'conflict'
+            isConflict
                 ? Icons.error_outline
                 : Icons.cloud_upload_outlined,
-            color: e.syncStatus == 'conflict'
-                ? Theme.of(context).colorScheme.error
-                : null,
+            color: isConflict ? Theme.of(context).colorScheme.error : null,
           ),
           title: Text(
-              '${e.eventType == 'MANUAL_ENTRY' ? 'Manual entry' : e.eventType.replaceAll('_', ' ')} • ${fmtDate(e.attendanceDate)}'),
+              '${isManual ? 'Manual entry' : e.eventType.replaceAll('_', ' ')} • ${fmtDate(e.attendanceDate)}'),
           subtitle: Text(
             '${e.timeIn != null ? 'In ${fmtTime(e.timeIn)}' : ''}${e.timeOut != null ? '  Out ${fmtTime(e.timeOut)}' : ''}'
-            '${e.syncStatus == 'conflict' ? '\nConflict: ${e.lastError ?? 'server has a different record'}' : ''}',
+            '${isConflict ? '\nConflict: ${e.lastError ?? 'server has a different record'}' : ''}',
           ),
-          trailing: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Chip(label: Text('MANUAL')),
-              Text(e.syncStatus == 'conflict'
-                  ? 'conflict'
-                  : e.isOffline
-                      ? 'offline • pending'
-                      : 'pending'),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Chip(label: Text('MANUAL')),
+                  Text(isConflict
+                      ? 'conflict'
+                      : e.isOffline
+                          ? 'offline • pending'
+                          : 'pending'),
+                ],
+              ),
+              if (!isConflict)
+                IconButton(
+                  icon: const Icon(Icons.edit, size: 20),
+                  tooltip: isManual ? 'Edit manual entry' : 'Edit pending entry',
+                  onPressed: onTap,
+                ),
             ],
           ),
-          onTap: e.syncStatus == 'conflict'
-              ? () async {
-                  final ok = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Resolve conflict'),
-                      content: Text(
-                          'The server already has a different record for ${fmtDate(e.attendanceDate)}.\n\n${e.lastError ?? ''}\n\nDiscard this local copy? Ask your administrator if unsure — discarding is permanent for this local entry.'),
-                      actions: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(ctx, false),
-                            child: const Text('Keep')),
-                        FilledButton(
-                            onPressed: () => Navigator.pop(ctx, true),
-                            child: const Text('Discard local copy')),
-                      ],
-                    ),
-                  );
-                  if (ok == true) {
-                    await LocalAttendanceDb.instance.markSynced(e.eventId);
-                    bumpAttendance(ref);
-                  }
-                }
-              : null,
+          onTap: onTap,
         ),
       ));
     }
     for (final r in remote) {
+      final editable = r.source == 'MANUAL';
       tiles.add(Card(
         child: ListTile(
           leading: Icon(
@@ -489,9 +590,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 : r.status == 'absent'
                     ? Icons.cancel
                     : Icons.calendar_month,
-            color: r.status == 'absent'
-                ? Theme.of(context).colorScheme.error
-                : null,
+            color:
+                r.status == 'absent' ? Theme.of(context).colorScheme.error : null,
           ),
           title: Text(fmtDate(r.attendanceDate)),
           subtitle: Text(
@@ -503,12 +603,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             '${r.earlyDepartureMinutes > 0 ? ' • Early ${r.earlyDepartureMinutes}m' : ''}'
             '${r.notes != null && r.notes!.isNotEmpty ? '\n${r.notes}' : ''}',
           ),
-          trailing: Chip(
-            label: Text(r.source),
-            backgroundColor: r.source == 'MANUAL'
-                ? Theme.of(context).colorScheme.tertiaryContainer
-                : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Chip(
+                label: Text(r.source),
+                backgroundColor: r.source == 'MANUAL'
+                    ? Theme.of(context).colorScheme.tertiaryContainer
+                    : null,
+              ),
+              if (editable)
+                IconButton(
+                  icon: const Icon(Icons.edit, size: 20),
+                  tooltip: 'Edit manual entry',
+                  onPressed: () => _openEdit(emp, record: r),
+                ),
+            ],
           ),
+          onTap: editable ? () => _openEdit(emp, record: r) : null,
         ),
       ));
     }
@@ -519,4 +631,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     return tiles;
   }
+
+  Future<void> _resolveConflict(PendingEvent e) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Resolve conflict'),
+        content: Text(
+            'The server already has a different record for ${fmtDate(e.attendanceDate)}.\n\n${e.lastError ?? ''}\n\nDiscard this local copy? Ask your administrator if unsure — discarding is permanent for this local entry.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Discard local copy')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await LocalAttendanceDb.instance.markSynced(e.eventId);
+      bumpAttendance(ref);
+    }
+  }
+
 }
