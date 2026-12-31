@@ -1,0 +1,33 @@
+name: Auth Smoke Test (temporary)
+
+# Temporary diagnostic: tries password logins for two throwaway accounts
+# (oldstyle = NULL token columns like the broken employee accounts,
+#  fixedstyle = empty-string token columns like GoTrue-created users)
+# and reports HTTP status + response body as annotations.
+# This workflow is deleted after the diagnosis.
+
+on:
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/auth-smoke.yml"]
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_URL: https://axgftzwnsfdhhvppwpse.supabase.co
+  SUPABASE_ANON_KEY: sb_publishable_p8XTp6Ap0E2TLXRI-yj4FA_Ms_8fpEV
+  TEST_PASSWORD: TestLogin123!
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Password login attempts
+        run: |
+          for mail in oldstyle.test@attendance.local fixedstyle.test@attendance.local; do
+            body=$(curl -s -m 20 -w "\nHTTP_CODE:%{http_code}" -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d "{\"email\":\"$mail\",\"password\":\"$TEST_PASSWORD\"}")
+            code=$(echo "$body" | grep -o "HTTP_CODE:[0-9]*" | cut -d: -f2)
+            snippet=$(echo "$body" | head -c 300 | tr '\n' ' ')
+            echo "::error::LOGIN $mail -> HTTP $code :: $snippet"
+          done
