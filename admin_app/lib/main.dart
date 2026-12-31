@@ -36,8 +36,8 @@ class AdminApp extends StatelessWidget {
       // font scales (responsive for all screen sizes).
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
-          textScaler:
-              TextScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.3),
+          textScaler: MediaQuery.of(context).textScaler.clamp(
+              minScaleFactor: 0.85, maxScaleFactor: 1.3),
         ),
         child: child ?? const SizedBox.shrink(),
       ),

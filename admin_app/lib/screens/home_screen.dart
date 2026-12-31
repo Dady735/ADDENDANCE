@@ -46,6 +46,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     NavigationDestination(icon: Icon(Icons.android), label: 'APK'),
   ];
 
+  static const _railDestinations = [
+    NavigationRailDestination(
+        icon: Icon(Icons.dashboard), label: Text('Home')),
+    NavigationRailDestination(icon: Icon(Icons.people), label: Text('Staff')),
+    NavigationRailDestination(
+        icon: Icon(Icons.fact_check), label: Text('Attend.')),
+    NavigationRailDestination(icon: Icon(Icons.event), label: Text('Leave')),
+    NavigationRailDestination(
+        icon: Icon(Icons.assessment), label: Text('Reports')),
+    NavigationRailDestination(icon: Icon(Icons.android), label: Text('APK')),
+  ];
+
   @override
   Widget build(BuildContext context) {
     // Responsive shell: phones use the bottom NavigationBar; tablets and
@@ -74,7 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       onDestinationSelected: (i) =>
                           setState(() => _index = i),
                       labelType: NavigationRailLabelType.all,
-                      destinations: _destinations,
+                      destinations: _railDestinations,
                     ),
                     const VerticalDivider(width: 1),
                     Expanded(
