@@ -4,7 +4,7 @@ Connected project: **Mettwear Testing** (`axgftzwnsfdhhvppwpse`, PostgreSQL 17).
 The project previously contained only the built-in `auth`/`storage` schemas and
 one Google-OAuth user (`tabishkhan6297@gmail.com`), which was preserved
 untouched. All application tables live in `public` and were created by
-migrations 0001–0008 in `supabase/migrations/`.
+migrations 0001–0009 in `supabase/migrations/`.
 
 ## Tables (14)
 
@@ -109,3 +109,4 @@ for organization admins via `public.is_admin()`), 50 MB limit, APK MIME types.
 | 0006 | `20261231000006_email_identities.sql` | `auth.identities` trigger + backfill |
 | 0007 | `20261231000007_fix_attendance_metrics_and_sync.sql` | Fix: timezone-safe late/early math; fix: FOUND handling that dropped first TIME_IN inserts |
 | 0008 | `20261231000008_fix_salary_calculation.sql` | Fix: payroll loop starts at joining date; settings resolved as-of day/period-end |
+| 0009 | `20261231000009_fix_auth_user_token_columns.sql` | Fix: GoTrue login 500 (`Database error querying schema`) for SQL-created users — backfills NULL token columns to `''` + BEFORE INSERT trigger so RPC-created accounts are Auth-compatible |
