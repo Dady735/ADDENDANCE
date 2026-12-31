@@ -5,7 +5,7 @@ name: Build Release APKs
 # publishes them on a GitHub Release for direct download.
 #
 # Supabase config is supplied via repository variables:
-#   SUPABASE_URL, SUPABASE_ANON_KEY (publishable/anon key only — never
+#   SUPABASE_URL, SUPABASE_ANON_KEY (publishable/anon key only - never
 #   the service-role key). Fallbacks below point at the connected
 #   project's public URL + publishable key so a plain run works.
 
@@ -34,11 +34,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 8.7 (wrapper generation)
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
-
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -50,7 +45,6 @@ jobs:
         run: |
           flutter --version
           java -version
-          gradle --version
 
       - name: Supabase REST smoke check (reachability)
         continue-on-error: true
@@ -67,18 +61,16 @@ jobs:
         working-directory: admin_app
         run: flutter pub get
 
-      - name: Admin - gradle wrapper
+      - name: Admin - gradle wrapper + local.properties
         working-directory: admin_app
         run: |
           FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_SDK" "${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
           cat android/local.properties
-          # Generate the wrapper in an empty dir (avoids evaluating the
-          # Flutter/Android project configuration), then copy it in.
-          rm -rf /tmp/wrapgen && mkdir -p /tmp/wrapgen && cd /tmp/wrapgen
-          gradle wrapper --gradle-version 8.7 --distribution-type all --quiet \
-            || { echo "::error::gradle wrapper generation failed in empty dir"; exit 1; }
-          cp -r gradle gradlew gradlew.bat "$GITHUB_WORKSPACE/admin_app/android/"
+          rm -rf /tmp/wrapgen
+          flutter create --platforms=android --project-name wrapgen --org com.company /tmp/wrapgen > /tmp/create.log 2>&1 \
+            || { grep -E "error|Error|failed" /tmp/create.log | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          cp -r /tmp/wrapgen/android/gradle /tmp/wrapgen/android/gradlew /tmp/wrapgen/android/gradlew.bat "$GITHUB_WORKSPACE/admin_app/android/"
           chmod +x "$GITHUB_WORKSPACE/admin_app/android/gradlew"
           ls -la "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/" "$GITHUB_WORKSPACE/admin_app/android/gradlew"
 
@@ -92,7 +84,8 @@ jobs:
         run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-admin.log 2>&1 \
+            || { grep -E "error:|Error:|FAILURE|What went wrong|Caused by:|FAILED|Exception" /tmp/build-admin.log | head -60 | while IFS= read -r l; do echo "::error::$l"; done; tail -80 /tmp/build-admin.log; exit 1; }
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Admin.apk
 
@@ -101,14 +94,18 @@ jobs:
         working-directory: employee_app
         run: flutter pub get
 
-      - name: Employee - gradle wrapper
+      - name: Employee - gradle wrapper + local.properties
         working-directory: employee_app
         run: |
           FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_SDK" "${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
           cat android/local.properties
-          cd android && gradle wrapper --gradle-version 8.7 --distribution-type all
-          ls -la gradle/wrapper/ gradlew
+          rm -rf /tmp/wrapgen
+          flutter create --platforms=android --project-name wrapgen --org com.company /tmp/wrapgen > /tmp/create.log 2>&1 \
+            || { grep -E "error|Error|failed" /tmp/create.log | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          cp -r /tmp/wrapgen/android/gradle /tmp/wrapgen/android/gradlew /tmp/wrapgen/android/gradlew.bat "$GITHUB_WORKSPACE/employee_app/android/"
+          chmod +x "$GITHUB_WORKSPACE/employee_app/android/gradlew"
+          ls -la "$GITHUB_WORKSPACE/employee_app/android/gradle/wrapper/" "$GITHUB_WORKSPACE/employee_app/android/gradlew"
 
       - name: Employee - analyze (non-blocking)
         working-directory: employee_app
@@ -121,7 +118,7 @@ jobs:
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-employee.log 2>&1 \
-            || { grep -E "error:|Error:|FAILURE|What went wrong|Caused by:|FAILED|Exception|e: " /tmp/build-employee.log | head -60 | while IFS= read -r l; do echo "::error::$l"; done; tail -80 /tmp/build-employee.log; exit 1; }
+            || { grep -E "error:|Error:|FAILURE|What went wrong|Caused by:|FAILED|Exception" /tmp/build-employee.log | head -60 | while IFS= read -r l; do echo "::error::$l"; done; tail -80 /tmp/build-employee.log; exit 1; }
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Employee.apk
 
@@ -148,12 +145,12 @@ jobs:
           body: |
             ADDENDANCE release APKs (debug-signed release builds so they
             install directly; configure your own upload keystore for
-            store distribution — see docs/BUILD_AND_RELEASE.md).
+            store distribution - see docs/BUILD_AND_RELEASE.md).
 
-            - ADDENDANCE-Admin.apk — applicationId com.company.attendance.admin
-            - ADDENDANCE-Employee.apk — applicationId com.company.attendance.employee
+            - ADDENDANCE-Admin.apk - applicationId com.company.attendance.admin
+            - ADDENDANCE-Employee.apk - applicationId com.company.attendance.employee
 
-            First use: open the Admin APK → "First-time setup: create
+            First use: open the Admin APK, choose "First-time setup: create
             organization", then log in and add employees. Employees install
             the common Employee APK and log in with Organization Code +
             Employee ID + password.
