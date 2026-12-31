@@ -95,10 +95,173 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
     );
   }
 
+  String _fmtDuration(int minutes) {
+    if (minutes <= 0) return '0 min';
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (h == 0) return '$m min';
+    if (m == 0) return '${h}h';
+    return '${h}h ${m}m';
+  }
+
+  Future<Map<String, dynamic>> _loadSummary(Employee emp) async {
+    final res = await SupabaseService.client.rpc(
+      'get_employee_month_summary',
+      params: {
+        'p_employee_id': emp.id,
+        'p_salary_month': dateOnlyIso(_salaryMonth),
+      },
+    );
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Widget _summaryRow(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          Text(value,
+              style: bold ? const TextStyle(fontWeight: FontWeight.bold) : null),
+        ],
+      ),
+    );
+  }
+
+  /// Simple monthly summary shown on the Profile tab: salary, late
+  /// time, leave and money cut - estimated live from attendance via
+  /// get_employee_month_summary (read-only; the Salary tab saves the
+  /// final calculated record).
+  Widget _monthSummaryCard(BuildContext context, Employee emp) {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _loadSummary(emp),
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          );
+        }
+        if (snap.hasError) {
+          return Card(
+            child: ListTile(
+              title: const Text('Salary summary unavailable'),
+              subtitle: Text('${snap.error}'),
+            ),
+          );
+        }
+        final s = snap.data!;
+        double numOf(String k) => ((s[k] as num?) ?? 0).toDouble();
+        int intOf(String k) => ((s[k] as num?) ?? 0).toInt();
+        String days(int n) => '$n day${n == 1 ? '' : 's'}';
+        final lateMins = intOf('late_minutes');
+        final earlyMins = intOf('early_minutes');
+        final totalDed = numOf('total_deduction');
+        final overtime = numOf('overtime_amount');
+        final adjustments = numOf('other_adjustments');
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.chevron_left),
+                      tooltip: 'Previous month',
+                      onPressed: () => setState(() => _salaryMonth =
+                          DateTime(_salaryMonth.year, _salaryMonth.month - 1, 1)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${DateFormat('MMMM yyyy').format(_salaryMonth)} - Salary Summary',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.chevron_right),
+                      tooltip: 'Next month',
+                      onPressed: () => setState(() => _salaryMonth =
+                          DateTime(_salaryMonth.year, _salaryMonth.month + 1, 1)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                _summaryRow('Salary', fmtMoney(numOf('base_salary')), bold: true),
+                _summaryRow('Present', days(intOf('present_days'))),
+                _summaryRow(
+                    'Late',
+                    lateMins > 0
+                        ? '${_fmtDuration(lateMins)} (${days(intOf('late_days'))})'
+                        : 'On time'),
+                _summaryRow(
+                    'Early leaving',
+                    earlyMins > 0
+                        ? '${_fmtDuration(earlyMins)} (${days(intOf('early_days'))})'
+                        : 'On time'),
+                _summaryRow('Leave - paid', days(intOf('paid_leave_days'))),
+                _summaryRow('Leave - unpaid', days(intOf('unpaid_leave_days'))),
+                _summaryRow('Absent', days(intOf('absent_days'))),
+                if (intOf('paid_holidays') > 0)
+                  _summaryRow('Paid holidays', days(intOf('paid_holidays'))),
+                const Divider(height: 20),
+                if (totalDed <= 0 && overtime <= 0 && adjustments == 0)
+                  _summaryRow('Money cut (deduction)', 'None')
+                else ...[
+                  if (numOf('late_deduction') > 0)
+                    _summaryRow('Cut for late', '-${fmtMoney(numOf('late_deduction'))}'),
+                  if (numOf('early_departure_deduction') > 0)
+                    _summaryRow('Cut for early leaving',
+                        '-${fmtMoney(numOf('early_departure_deduction'))}'),
+                  if (numOf('absent_deduction') > 0)
+                    _summaryRow('Cut for absent / unpaid leave',
+                        '-${fmtMoney(numOf('absent_deduction'))}'),
+                  if (overtime > 0)
+                    _summaryRow('Overtime added', '+${fmtMoney(overtime)}'),
+                  if (adjustments != 0)
+                    _summaryRow(
+                        'Other adjustments',
+                        '${adjustments > 0 ? '+' : '-'}${fmtMoney(adjustments.abs())}'),
+                  _summaryRow('Total cut', '-${fmtMoney(totalDed)}', bold: true),
+                ],
+                const Divider(height: 20),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Final salary (estimated)',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                    Text(fmtMoney(numOf('final_payable')),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
+                            ?.copyWith(fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Estimated automatically from attendance. '
+                  'Salary tab se final Calculate kar ke save kar sakte hain.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _profileTab(BuildContext context, Employee emp) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        _monthSummaryCard(context, emp),
+        const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
