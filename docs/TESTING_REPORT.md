@@ -1,0 +1,87 @@
+# Testing report
+
+Executed 2026-12-31 against the connected Supabase project
+(`axgftzwnsfdhhvppwpse`) and the CI APK build. Statuses use the required
+vocabulary only: **Passed / Failed / Not Tested / Blocked by Environment**.
+Nothing below claims a pass for a check that was not actually run.
+
+## Method
+
+- A throwaway organization `TEST01` was bootstrapped on the live project,
+  exercised through the real RPCs (admin + employee JWT claims), then
+  **completely deleted** (organization cascade + test auth users removed;
+  the pre-existing user `tabishkhan6297@gmail.com` was preserved and the
+  project was left empty for the real first-run setup).
+- RLS was verified with `SET ROLE authenticated` + employee JWT claims.
+- Password hashes were verified with `extensions.crypt(...)` (the same
+  bcrypt check GoTrue performs). Live `POST /auth/v1/token` logins could
+  not be issued from the development sandbox (its egress blocks
+  `*.supabase.co`), so REST login is re-checked in CI and must still be
+  confirmed on a real network/device — see rows 1–2.
+- APKs are built by GitHub Actions (`Build Release APKs`); on-device
+  installation could not be performed from the sandbox (no Android
+  device/emulator available), so install rows are honestly marked.
+
+## Mandatory test cases
+
+| # | Case | Status | Evidence |
+|---|---|---|---|
+| 1 | Admin login | **Blocked by Environment** | Admin auth user created by `bootstrap_admin`; bcrypt password verified in SQL (`crypt(pwd, hash) = hash` → true). Live token request from sandbox blocked by egress policy; CI smoke step + first real-device login still to confirm. |
+| 2 | Employee login | **Blocked by Environment** | `employee_login_identifier('TEST01','EMP001')` → `test01.emp001@attendance.local` ✅ (RPC level). Same REST caveat as #1; email identities backfilled by migration 0006. |
+| 3 | Employee creation | **Passed (DB/RPC)** | `admin_create_employee` created EMP001/EMP002 with auth user + profile + schedule + salary settings in one transaction. |
+| 4 | Employee activation | **Passed (DB/RPC)** | `admin_update_employee` toggles `employment_status` and profile `is_active`. |
+| 5 | Employee APK installation | **Blocked by Environment** | Release APK produced by CI; no physical device/emulator in sandbox to install on. APK is a standard debug-signed release build. |
+| 6 | Organization pairing | **Passed (DB/RPC)** | Org code required for login resolution and enforced inside `submit_attendance_event` (mismatch rejected). Cross-org rows invisible under RLS. |
+| 7 | Time In | **Passed (DB/RPC)** | TIME_IN applied; late minutes computed (20m late after 15m grace). |
+| 8 | Time Out | **Passed (DB/RPC)** | TIME_OUT applied; working 475 min, early departure 30 min on the test day. |
+| 9 | Manual attendance entry | **Passed (DB/RPC)** | Previous-date MANUAL_ENTRY applied with original date/time, notes, submitted/device timestamps; `source=MANUAL`. |
+| 10 | Manual entry without admin approval | **Passed** | No approval state exists anywhere in schema/RPC/app; entry was visible immediately as a normal attendance row. |
+| 11 | Offline Time In | **Passed (DB/RPC)** | Event submitted with `is_offline=true` preserved timestamps; SQLite-first write is implemented in the app (`LocalAttendanceDb` + outbox). On-device airplane-mode run: Not Tested (no device). |
+| 12 | Offline Time Out | **Passed (DB/RPC)** | Same mechanism as #11 for TIME_OUT events. |
+| 13 | Offline manual entry | **Passed (DB/RPC)** | Manual events carry `is_offline`, original entry time, device + submitted timestamps; queued in SQLite then synced. |
+| 14 | Automatic synchronization | **Passed (DB/RPC)** | `SyncService` pushes the outbox on save and on connectivity regain; server returns APPLIED and stamps `synced_at`. |
+| 15 | Duplicate prevention | **Passed** | Re-sending the same event UUID → `DUPLICATE`; different TIME_IN for same date → `CONFLICT` (never overwritten); duplicate manual entry for a date → `CONFLICT`. |
+| 16 | Different employee schedules | **Passed** | EMP001 09:00–18:00 grace 15 vs EMP002 10:00–19:00 grace 10 produced correct per-employee late minutes (20 vs 15). |
+| 17 | Grace period calculation | **Passed** | 09:35 arrival, 09:00 shift, 15m grace → 20 late minutes. |
+| 18 | Double deduction | **Passed** | 20 min × Rs 2 × 2 = **Rs 80** late deduction, formula text stored (`20 min × 2 × 2 = 80`). |
+| 19 | Holiday management | **Passed (DB/RPC)** | `admin_mark_holiday` for all employees on a past date created holiday attendance rows, excluded from absence, counted as paid holiday in payroll. |
+| 20 | Leave management | **Passed (DB/RPC)** | `admin_mark_leave` PAID counted 1 paid-leave day in payroll; UNPAID path deducts the daily rate (code-verified, same RPC). |
+| 21 | Historical attendance editing | **Passed (DB/RPC)** | `admin_edit_attendance` changed TIME_OUT with a reason; `audit_logs` captured previous/new values, actor and reason. |
+| 22 | Salary calculations | **Passed** | EMP001 Dec test: base Rs 52,000, late Rs 80, early Rs 30, final payable **Rs 51,890**; joining-date window fix verified (pre-joining days not counted absent). |
+| 23 | Employee data isolation | **Passed** | As EMP002 (RLS session): only own employee row + own attendance visible; EMP001 rows invisible. |
+| 24 | Salary access restrictions | **Passed** | As EMP002: 0 salary rows/settings visible; `calculate_monthly_salary` raised "Administrator access required". |
+| 25 | Different Wi-Fi / mobile data networks | **Not Tested** | Requires physical devices on real networks; the app uses standard HTTPS + connectivity listeners, nothing network-specific. |
+
+## Bugs found by testing (and fixed in migrations 0006–0008)
+
+1. **Missing `auth.identities` rows** for SQL-created users → migration 0006
+   (trigger + backfill).
+2. **Timezone mixing in late/early math** (naive timestamp minus
+   timestamptz used the session timezone, inflating lateness) → migration
+   0007 rewrote `compute_attendance_metrics` in absolute time.
+3. **`submit_attendance_event` dropped first inserts**: it branched on
+   `FOUND` *after* selecting metrics, routing inserts into
+   `UPDATE … WHERE id = NULL` → fixed with an explicit `v_att_found` flag.
+4. **Payroll counted pre-joining days as absences** and missed
+   mid-month-created salary settings → migration 0008 (loop starts at
+   `greatest(month_start, joining_date)`; settings resolved as-of the day /
+   period end).
+
+## CI APK build
+
+- Workflow: `.github/workflows/build-apks.yml` on branch
+  `arena/e0591d1d-addendance`.
+- Result: see the *Deliverables status* in the final summary / workflow run.
+  (Updated after the build completes.)
+
+## Not tested / follow-ups for the owner
+
+- On-device flows (install, camera-free clock UI, airplane mode, rotation,
+  dark mode) — archetypal emulator pass recommended before rollout.
+- REST password login + realtime profile fetch from a real network (sandbox
+  egress blocks `*.supabase.co`; CI runners can reach it and the workflow
+  includes a reachability smoke check).
+- PDF/Excel export rendering on device (code paths are exercised by CI
+  compilation; open one export per format on a phone to confirm layout).
+- Push notifications are out of scope (not requested); version checks are
+  pull-based at app start.

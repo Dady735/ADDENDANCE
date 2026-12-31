@@ -120,7 +120,8 @@ jobs:
         run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-employee.log 2>&1 \
+            || { grep -E "error:|Error:|FAILURE|What went wrong|Caused by:|FAILED|Exception|e: " /tmp/build-employee.log | head -60 | while IFS= read -r l; do echo "::error::$l"; done; tail -80 /tmp/build-employee.log; exit 1; }
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Employee.apk
 
