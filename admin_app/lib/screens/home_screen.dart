@@ -61,7 +61,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         final wide = constraints.maxWidth >= 840;
         return Scaffold(
           appBar: AppBar(
-            title: Text('ADDENDANCE Admin — ${_titles[_index]}'),
+            title: Text('Attendance Admin — ${_titles[_index]}'),
             actions: [
               IconButton(
                 icon: const Icon(Icons.logout),

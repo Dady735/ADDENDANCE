@@ -29,6 +29,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _busyAction = false;
   DateTime _summaryMonth =
       DateTime(DateTime.now().year, DateTime.now().month, 1);
+  // Cached so the 1-second clock rebuild does NOT refetch the summary.
+  // Reloaded only on month change or after a manual sync.
+  Future<Map<String, dynamic>>? _summaryFuture;
 
   @override
   void initState() {
@@ -306,7 +309,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ADDENDANCE'),
+        title: const Text('Attendance Employee'),
         actions: [
           IconButton(
             icon: const Icon(Icons.sync),
@@ -314,6 +317,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onPressed: () async {
               final r = await SyncService.syncPendingSilently();
               bumpAttendance(ref);
+              if (mounted) {
+                setState(() => _summaryFuture = _loadMySummary());
+              }
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   content: Text(r == null
@@ -544,13 +550,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// My salary summary for the selected month (server RPC
   /// get_my_month_summary - the same calculation the admin sees):
   /// Salary / Late / Leave / Cut / Final Salary.
+  Future<Map<String, dynamic>> _loadMySummary() async {
+    final res = await SupabaseService.client.rpc('get_my_month_summary',
+        params: {'p_salary_month': dateOnlyIso(_summaryMonth)});
+    return Map<String, dynamic>.from(res as Map);
+  }
+
   Widget _mySalarySummaryCard() {
     return FutureBuilder<Map<String, dynamic>>(
-      future: () async {
-        final res = await SupabaseService.client.rpc('get_my_month_summary',
-            params: {'p_salary_month': dateOnlyIso(_summaryMonth)});
-        return Map<String, dynamic>.from(res as Map);
-      }(),
+      future: _summaryFuture ??= _loadMySummary(),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return const Card(
@@ -589,8 +597,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     IconButton(
                       icon: const Icon(Icons.chevron_left),
                       tooltip: 'Previous month',
-                      onPressed: () => setState(() => _summaryMonth =
-                          DateTime(_summaryMonth.year, _summaryMonth.month - 1, 1)),
+                      onPressed: () => setState(() {
+                        _summaryMonth =
+                            DateTime(_summaryMonth.year, _summaryMonth.month - 1, 1);
+                        _summaryFuture = _loadMySummary();
+                      }),
                     ),
                     Expanded(
                       child: Text(
@@ -602,8 +613,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     IconButton(
                       icon: const Icon(Icons.chevron_right),
                       tooltip: 'Next month',
-                      onPressed: () => setState(() => _summaryMonth =
-                          DateTime(_summaryMonth.year, _summaryMonth.month + 1, 1)),
+                      onPressed: () => setState(() {
+                        _summaryMonth =
+                            DateTime(_summaryMonth.year, _summaryMonth.month + 1, 1);
+                        _summaryFuture = _loadMySummary();
+                      }),
                     ),
                   ],
                 ),

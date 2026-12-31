@@ -267,3 +267,18 @@ change and in-place update install: **Not Tested** (no device in sandbox).
   `is_active=false` in live data while employment_status=active —
   pre-existing, unrelated to this change (login identifier already
   rejects inactive profiles).
+
+## v1.0.10 — summary refresh fix + app names (2026-12-31)
+
+- **Refresh-every-second bug fixed:** the Employee home clock rebuilds
+  the tree every second (1s `Timer`), and the salary-summary
+  `FutureBuilder` created a brand-new RPC future on every build,
+  refetching continuously. The future is now cached in state
+  (`_summaryFuture ??= ...`) and only reloaded on month change or
+  after a manual sync. Same cached-future pattern applied to the
+  Admin employee-detail summary (reload on month change / after
+  Calculate).
+- **App names:** launcher labels + home AppBar titles changed to
+  **Attendance Admin** / **Attendance Employee**.
+- Evidence: CI builds incl. pinned-signature verification. On-device:
+  **Not Tested** (no device in sandbox).
