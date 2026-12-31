@@ -200,3 +200,29 @@ change and in-place update install: **Not Tested** (no device in sandbox).
 - On-device install-over-update after the one-time v1.0.6 reinstall:
   **Not Tested** (no device in sandbox) — mechanism enforced by CI
   fingerprint pin; release run evidence on GitHub Actions tag v1.0.6.
+
+## v1.0.7 — system autofill on login/password/forms (2026-12-31)
+
+- **Admin login email change (migration 0013, applied live):** verified
+  in a rolled-back transaction (real admin claims, temporary test
+  password hash inside the tx only) — wrong current password rejected;
+  invalid email rejected; email already registered to another account
+  rejected; same-email rejected; employee-role caller rejected; success
+  path lowercases + remaps `auth.users`, `auth.identities` and
+  `profiles` atomically, audit-logged. Admin app: APK & Settings ->
+  **Change Login Email** (current password + new/confirm email).
+
+- Both login screens wrapped in `AutofillGroup` with username/email +
+  password hints; on submit/navigation the framework finishes the
+  autofill context (Flutter 3.24 has no public finishAutofillContext
+  API), so the platform password manager (Google Password Manager,
+  Samsung Pass, etc.) can offer to save/fill the credential.
+- Bootstrap (first setup), Add/Edit Employee (name, phone, employee ID
+  hints; initial/reset passwords obscured + newPassword hints) and both
+  Change Password dialogs (currentPassword / newPassword hints) got the
+  same treatment.
+- The committed stable signing key (v1.0.6+) keeps the credential
+  association stable across updates.
+- Evidence: CI build of both APKs incl. signature-pin verification.
+  On-device autofill save/fill prompt: **Not Tested** (no device in
+  sandbox; depends on the phone's autofill service being enabled).

@@ -32,11 +32,16 @@ Widget _numField(TextEditingController c, String label, {String? hint}) {
 }
 
 Widget _textField(TextEditingController c, String label,
-    {String? hint, bool required = true}) {
+    {String? hint,
+    bool required = true,
+    bool obscure = false,
+    List<String>? autofillHints}) {
   return Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
       controller: c,
+      obscureText: obscure,
+      autofillHints: autofillHints,
       decoration: InputDecoration(
           labelText: label, hintText: hint, border: const OutlineInputBorder()),
       validator: (v) =>
@@ -102,17 +107,18 @@ Future<void> showAddEmployeeDialog(BuildContext context, WidgetRef ref) async {
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         title: const Text('Add Employee'),
-        content: ConstrainedBox(
+        content: AutofillGroup(
+          child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _textField(codeC, 'Employee ID (login ID)', hint: 'e.g. EMP001'),
-                _textField(nameC, 'Full Name'),
-                _textField(phoneC, 'Phone Number', required: false),
-                _textField(passC, 'Initial Password (min 6 chars)', hint: 'Employee will use this to log in'),
+                _textField(codeC, 'Employee ID (login ID)', hint: 'e.g. EMP001', autofillHints: const [AutofillHints.username]),
+                _textField(nameC, 'Full Name', autofillHints: const [AutofillHints.name]),
+                _textField(phoneC, 'Phone Number', required: false, autofillHints: const [AutofillHints.telephoneNumber]),
+                _textField(passC, 'Initial Password (min 6 chars)', hint: 'Employee will use this to log in', obscure: true, autofillHints: const [AutofillHints.newPassword]),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Joining Date'),
@@ -230,6 +236,7 @@ Future<void> showAddEmployeeDialog(BuildContext context, WidgetRef ref) async {
             ),
           ),
         ),
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -298,14 +305,15 @@ Future<void> showEditEmployeeDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         title: Text('Edit ${emp.fullName}'),
-        content: ConstrainedBox(
+        content: AutofillGroup(
+          child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _textField(codeC, 'Employee ID'),
+                _textField(codeC, 'Employee ID', autofillHints: const [AutofillHints.username]),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
@@ -315,8 +323,8 @@ Future<void> showEditEmployeeDialog(
                         color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                   ),
                 ),
-                _textField(nameC, 'Full Name'),
-                _textField(phoneC, 'Phone Number', required: false),
+                _textField(nameC, 'Full Name', autofillHints: const [AutofillHints.name]),
+                _textField(phoneC, 'Phone Number', required: false, autofillHints: const [AutofillHints.telephoneNumber]),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Joining Date'),
@@ -358,12 +366,13 @@ Future<void> showEditEmployeeDialog(
             ),
           ),
         ),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
               try {
-                final newCode = codeC.text.trim();
+              final newCode = codeC.text.trim();
                 if (newCode.toLowerCase() !=
                     emp.employeeCode.trim().toLowerCase()) {
                   final ok = await showDialog<bool>(
@@ -423,21 +432,23 @@ Future<void> showResetPasswordDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         title: Text('Reset password — ${emp.employeeCode}'),
-        content: Column(
+        content: AutofillGroup(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _textField(passC, 'New Password (min 6 chars)'),
+            _textField(passC, 'New Password (min 6 chars)', obscure: true, autofillHints: const [AutofillHints.newPassword]),
             if (error != null)
               Text(error!,
                   style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
           ],
+        ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
               try {
-                await SupabaseService.client
+              await SupabaseService.client
                     .rpc('admin_reset_employee_password', params: {
                   'p_employee_id': emp.id,
                   'p_new_password': passC.text,

@@ -95,18 +95,24 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
           ] else ...[
             Form(
               key: _formKey,
-              child: Column(
+              child: AutofillGroup(
+                child: Column(
                 children: [
-                  _field(_orgNameCtrl, 'Organization Name', Icons.business),
+                  _field(_orgNameCtrl, 'Organization Name', Icons.business,
+                      autofillHints: const [AutofillHints.organizationName]),
                   _field(_orgCodeCtrl, 'Organization Code (e.g. METTWEAR)',
                       Icons.tag,
                       hint: '3–24 characters: A–Z, 0–9, hyphens'),
-                  _field(_adminNameCtrl, 'Administrator Full Name', Icons.person),
+                  _field(_adminNameCtrl, 'Administrator Full Name', Icons.person,
+                      autofillHints: const [AutofillHints.name]),
                   _field(_adminEmailCtrl, 'Administrator Email', Icons.email,
-                      keyboard: TextInputType.emailAddress),
+                      keyboard: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.username, AutofillHints.email]),
                   _field(_adminPassCtrl, 'Administrator Password', Icons.lock,
-                      obscure: true, hint: 'At least 8 characters'),
+                      obscure: true, hint: 'At least 8 characters',
+                      autofillHints: const [AutofillHints.newPassword]),
                 ],
+              ),
               ),
             ),
             if (_error != null) ...[
@@ -134,13 +140,14 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
   }
 
   Widget _field(TextEditingController c, String label, IconData icon,
-      {String? hint, bool obscure = false, TextInputType? keyboard}) {
+      {String? hint, bool obscure = false, TextInputType? keyboard, List<String>? autofillHints}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: TextFormField(
         controller: c,
         obscureText: obscure,
         keyboardType: keyboard,
+        autofillHints: autofillHints,
         textCapitalization: label.contains('Code')
             ? TextCapitalization.characters
             : TextCapitalization.none,

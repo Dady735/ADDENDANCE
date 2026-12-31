@@ -320,7 +320,8 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Change My Password'),
-          content: ConstrainedBox(
+          content: AutofillGroup(
+            child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -329,6 +330,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                 TextField(
                   controller: currentC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.password],
                   decoration: const InputDecoration(
                       labelText: 'Current Password',
                       border: OutlineInputBorder()),
@@ -337,6 +339,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                 TextField(
                   controller: newC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'New Password (min 6 characters)',
                       border: OutlineInputBorder()),
@@ -345,6 +348,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                 TextField(
                   controller: confirmC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'Confirm New Password',
                       border: OutlineInputBorder()),
@@ -358,6 +362,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                   ),
               ],
             ),
+          ),
           ),
           actions: [
             TextButton(
@@ -419,6 +424,122 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
       ),
     );
     currentC.dispose();
+    newC.dispose();
+    confirmC.dispose();
+  }
+
+  /// Change the signed-in admin's own LOGIN email (used on the login
+  /// screen). Verified with the current password and updated
+  /// server-side atomically (migration 0013) - effective immediately,
+  /// password unchanged.
+  Future<void> _changeMyEmail() async {
+    final currentEmail = SupabaseService.currentUser?.email;
+    if (currentEmail == null || !mounted) return;
+    final passC = TextEditingController();
+    final newC = TextEditingController();
+    final confirmC = TextEditingController();
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Change Login Email'),
+          content: AutofillGroup(
+            child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                    'Current login email: $currentEmail\nYou will log in with the new email from your next login. Password stays the same.',
+                    style: Theme.of(ctx).textTheme.bodySmall),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: passC,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  decoration: const InputDecoration(
+                      labelText: 'Current Password',
+                      border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newC,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.username, AutofillHints.email],
+                  decoration: const InputDecoration(
+                      labelText: 'New Admin Email',
+                      border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmC,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: const InputDecoration(
+                      labelText: 'Confirm New Email',
+                      border: OutlineInputBorder()),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.error)),
+                  ),
+              ],
+            ),
+          ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final nw = newC.text.trim();
+                if (passC.text.isEmpty ||
+                    nw.isEmpty ||
+                    confirmC.text.trim().isEmpty) {
+                  setLocal(() => error = 'Fill all fields.');
+                  return;
+                }
+                if (nw.toLowerCase() !=
+                    confirmC.text.trim().toLowerCase()) {
+                  setLocal(() => error =
+                      'New email and confirmation do not match.');
+                  return;
+                }
+                if (nw.toLowerCase() == currentEmail.toLowerCase()) {
+                  setLocal(() => error =
+                      'New email is the same as the current login email.');
+                  return;
+                }
+                try {
+                  await SupabaseService.client
+                      .rpc('admin_change_my_login_email', params: {
+                    'p_new_email': nw,
+                    'p_current_password': passC.text,
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text(
+                            'Login email changed. Use the new email from your next login (password unchanged).')));
+                  }
+                } catch (e) {
+                  setLocal(() => error =
+                      e.toString().replaceFirst('Exception: ', ''));
+                }
+              },
+              child: const Text('Change Email'),
+            ),
+          ],
+        ),
+      ),
+    );
+    passC.dispose();
     newC.dispose();
     confirmC.dispose();
   }
@@ -649,6 +770,12 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                     icon: const Icon(Icons.lock_reset),
                     label: const Text('Change My Password'),
                     onPressed: _busy ? null : _changeMyPassword,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.email_outlined),
+                    label: const Text('Change Login Email'),
+                    onPressed: _busy ? null : _changeMyEmail,
                   ),
                 ],
               ),

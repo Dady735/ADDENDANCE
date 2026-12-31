@@ -189,7 +189,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Change Password'),
-          content: ConstrainedBox(
+          content: AutofillGroup(
+            child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -198,6 +199,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 TextField(
                   controller: currentC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.password],
                   decoration: const InputDecoration(
                       labelText: 'Current Password',
                       border: OutlineInputBorder()),
@@ -206,6 +208,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 TextField(
                   controller: newC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'New Password (min 6 characters)',
                       border: OutlineInputBorder()),
@@ -214,6 +217,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 TextField(
                   controller: confirmC,
                   obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(
                       labelText: 'Confirm New Password',
                       border: OutlineInputBorder()),
@@ -227,6 +231,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
               ],
             ),
+          ),
           ),
           actions: [
             TextButton(
