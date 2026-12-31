@@ -1,0 +1,168 @@
+name: Build Release APKs
+
+# Builds both release APKs (Admin + Employee) on GitHub runners and
+# uploads them as workflow artifacts. Tagging a release (v*) also
+# publishes them on a GitHub Release for direct download.
+#
+# Supabase config is supplied via repository variables:
+#   SUPABASE_URL, SUPABASE_ANON_KEY (publishable/anon key only - never
+#   the service-role key). Fallbacks below point at the connected
+#   project's public URL + publishable key so a plain run works.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "arena/**"]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://axgftzwnsfdhhvppwpse.supabase.co' }}
+  SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || 'sb_publishable_p8XTp6Ap0E2TLXRI-yj4FA_Ms_8fpEV' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+
+      - name: Tool versions
+        run: |
+          flutter --version
+          java -version
+
+      - name: Supabase REST smoke check (reachability)
+        continue-on-error: true
+        run: |
+          echo "Checking Supabase Auth endpoint reachability..."
+          curl -s -o /dev/null -w "%{http_code}\n" \
+            -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"email":"nobody@example.com","password":"wrong-password"}' || true
+
+      # ---------------- Admin ----------------
+      - name: Admin - pub get
+        working-directory: admin_app
+        run: flutter pub get
+
+      - name: Admin - gradle wrapper + local.properties
+        working-directory: admin_app
+        run: |
+          FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
+          printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_SDK" "${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
+          cat android/local.properties
+          rm -rf /tmp/wrapgen
+          flutter create --platforms=android --project-name wrapgen --org com.company /tmp/wrapgen > /tmp/create.log 2>&1 \
+            || { grep -E "error|Error|failed" /tmp/create.log | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          cp -r /tmp/wrapgen/android/gradle /tmp/wrapgen/android/gradlew /tmp/wrapgen/android/gradlew.bat "$GITHUB_WORKSPACE/admin_app/android/"
+          chmod +x "$GITHUB_WORKSPACE/admin_app/android/gradlew"
+          sed -i -E "s#gradle-[0-9.]+-(all|bin)\.zip#gradle-8.7-all.zip#" "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/gradle-wrapper.properties"
+          grep distributionUrl "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/gradle-wrapper.properties"
+          ls -la "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/" "$GITHUB_WORKSPACE/admin_app/android/gradlew"
+
+      - name: Admin - analyze (non-blocking)
+        working-directory: admin_app
+        continue-on-error: true
+        run: |
+          flutter analyze --no-fatal-warnings --no-fatal-infos > /tmp/analyze-admin.log 2>&1 || true
+          echo "::error::=== ADMIN ANALYZE ERRORS ==="
+          grep -E "error •|: Error:" /tmp/analyze-admin.log | head -120 | while IFS= read -r l; do echo "::error::$l"; done
+          tail -5 /tmp/analyze-admin.log
+
+      - name: Admin - build APK
+        working-directory: admin_app
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-admin.log 2>&1 \
+            || { echo "::error::=== ADMIN BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-admin.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|: Error:|error:|e: |Caused by:|isn't defined|not a constant|Expected a" /tmp/build-admin.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-admin.log; exit 1; }
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Admin.apk
+
+      # ---------------- Employee ----------------
+      - name: Employee - pub get
+        working-directory: employee_app
+        run: flutter pub get
+
+      - name: Employee - gradle wrapper + local.properties
+        working-directory: employee_app
+        run: |
+          FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
+          printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_SDK" "${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
+          cat android/local.properties
+          rm -rf /tmp/wrapgen
+          flutter create --platforms=android --project-name wrapgen --org com.company /tmp/wrapgen > /tmp/create.log 2>&1 \
+            || { grep -E "error|Error|failed" /tmp/create.log | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          cp -r /tmp/wrapgen/android/gradle /tmp/wrapgen/android/gradlew /tmp/wrapgen/android/gradlew.bat "$GITHUB_WORKSPACE/employee_app/android/"
+          chmod +x "$GITHUB_WORKSPACE/employee_app/android/gradlew"
+          sed -i -E "s#gradle-[0-9.]+-(all|bin)\.zip#gradle-8.7-all.zip#" "$GITHUB_WORKSPACE/employee_app/android/gradle/wrapper/gradle-wrapper.properties"
+          grep distributionUrl "$GITHUB_WORKSPACE/employee_app/android/gradle/wrapper/gradle-wrapper.properties"
+          ls -la "$GITHUB_WORKSPACE/employee_app/android/gradle/wrapper/" "$GITHUB_WORKSPACE/employee_app/android/gradlew"
+
+      - name: Employee - analyze (non-blocking)
+        working-directory: employee_app
+        continue-on-error: true
+        run: |
+          flutter analyze --no-fatal-warnings --no-fatal-infos > /tmp/analyze-employee.log 2>&1 || true
+          echo "::error::=== EMPLOYEE ANALYZE ERRORS ==="
+          grep -E "error •|: Error:" /tmp/analyze-employee.log | head -120 | while IFS= read -r l; do echo "::error::$l"; done
+          tail -5 /tmp/analyze-employee.log
+
+      - name: Employee - build APK
+        working-directory: employee_app
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" > /tmp/build-employee.log 2>&1 \
+            || { echo "::error::=== EMPLOYEE BUILD FAILURE DETAIL ==="; sed -n '/What went wrong/,+30p' /tmp/build-employee.log | while IFS= read -r l; do echo "::error::$l"; done; grep -E "^Execution failed|Could not resolve|: Error:|error:|e: |Caused by:|isn't defined|not a constant|Expected a" /tmp/build-employee.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; tail -60 /tmp/build-employee.log; exit 1; }
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk ../dist/ADDENDANCE-Employee.apk
+
+      - name: Verify APKs
+        run: |
+          ls -lh dist/
+          for f in dist/*.apk; do
+            echo "== $f =="
+            unzip -l "$f" | grep -E "classes.*dex|AndroidManifest" | head -5
+          done
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ADDENDANCE-APKs
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          body: |
+            ADDENDANCE release APKs (debug-signed release builds so they
+            install directly; configure your own upload keystore for
+            store distribution - see docs/BUILD_AND_RELEASE.md).
+
+            - ADDENDANCE-Admin.apk - applicationId com.company.attendance.admin
+            - ADDENDANCE-Employee.apk - applicationId com.company.attendance.employee
+
+            First use: open the Admin APK, choose "First-time setup: create
+            organization", then log in and add employees. Employees install
+            the common Employee APK and log in with Organization Code +
+            Employee ID + password.

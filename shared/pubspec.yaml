@@ -1,0 +1,21 @@
+name: attendance_shared
+description: Shared Supabase, offline-sync and model code for the ADDENDANCE Admin and Employee apps.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.19.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  supabase_flutter: ^2.8.4
+  sqflite: ^2.3.3+1
+  connectivity_plus: ^6.0.5
+  intl: ^0.19.0
+  uuid: ^4.5.1
+  path_provider: ^2.1.4
+
+flutter:
+  uses-material-design: true
