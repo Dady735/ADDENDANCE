@@ -135,6 +135,24 @@ deletable holidays, and responsive layouts (centered max-width content,
 adaptive dashboard grid, NavigationRail on wide screens, clamped text
 scaling) in both apps. On-device verification still recommended.
 
+
+## Migration 0011 — editable organization (live tests, 2026-12-31)
+
+Rolled-back throwaway-org transaction against the live database:
+- T1 name + settings update (rename, currency USD, days 15, future ON) PASS
+- T2 org code change TESTEDT -> NEWCODE remaps employee login email in
+  auth.users, auth.identities and profiles; employee_login_identifier
+  returns the new email PASS
+- T2b old code rejected ("Invalid organization code") PASS
+- T3 employee-role caller rejected ("Administrator access required") PASS
+- T4 invalid timezone rejected; T5 code collision with an existing org
+  rejected with no changes applied PASS
+
+Admin app (APK & Settings → Organization Settings) now edits org name,
+code, timezone, currency and manual-entry policy after admin login via
+the RPC; a code change asks for confirmation first and warns that
+employees must use the new code.
+
 ## Not tested / follow-ups for the owner
 
 - On-device flows (install, camera-free clock UI, airplane mode, rotation,

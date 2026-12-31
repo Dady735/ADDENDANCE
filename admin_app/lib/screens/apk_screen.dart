@@ -26,6 +26,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _settings;
+  Map<String, dynamic>? _org;
   AppVersionInfo? _latestEmployee;
   AppVersionInfo? _latestAdmin;
   String _myVersion = '';
@@ -37,6 +38,8 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
   final _tzC = TextEditingController();
   final _currencyC = TextEditingController();
   final _maxBackC = TextEditingController();
+  final _orgNameC = TextEditingController();
+  final _orgCodeC = TextEditingController();
 
   @override
   void initState() {
@@ -52,6 +55,8 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
     _tzC.dispose();
     _currencyC.dispose();
     _maxBackC.dispose();
+    _orgNameC.dispose();
+    _orgCodeC.dispose();
     super.dispose();
   }
 
@@ -82,6 +87,14 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
             .eq('organization_id', orgId)
             .maybeSingle();
       }
+      Map<String, dynamic>? org;
+      if (orgId != null) {
+        org = await SupabaseService.client
+            .from('organizations')
+            .select('id, code, name')
+            .eq('id', orgId)
+            .maybeSingle();
+      }
       final empRows = await SupabaseService.client
           .from('app_versions')
           .select()
@@ -106,6 +119,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
       setState(() {
         _myVersion = '${info.version}+${info.buildNumber}';
         _settings = settings;
+        _org = org;
         _latestEmployee =
             empRows.isEmpty ? null : AppVersionInfo.fromJson(empRows.first);
         _latestAdmin =
@@ -119,6 +133,8 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
         _adminVersionC.text =
             settings?['admin_apk_version']?.toString() ?? '';
         _tzC.text = settings?['timezone']?.toString() ?? 'Asia/Karachi';
+        _orgNameC.text = org?['name']?.toString() ?? '';
+        _orgCodeC.text = org?['code']?.toString() ?? '';
         _currencyC.text = settings?['currency']?.toString() ?? 'PKR';
         _maxBackC.text =
             settings?['max_manual_entry_days_back']?.toString() ?? '30';
@@ -144,10 +160,54 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
   }
 
   Future<void> _saveSettings() async {
+    final orgId = await _orgId();
+    if (orgId == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Organization not found for this admin.')));
+      return;
+    }
+    final newCode = _orgCodeC.text.trim().toUpperCase();
+    final oldCode = (_org?['code']?.toString() ?? '').toUpperCase();
+    final codeChanged = newCode.isNotEmpty && newCode != oldCode;
+    if (codeChanged && mounted) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Change Organization Code?'),
+          content: Text(
+              'The Organization Code will change from $oldCode to $newCode.\n\n'
+              'Every employee login email is rebuilt from the code — this happens automatically and safely in one step. '
+              'All employees must log in with the NEW code ($newCode) from now on.\n\n'
+              'Only continue if you will inform every employee.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Change Code')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
     setState(() => _busy = true);
     try {
-      final orgId = await _orgId();
-      if (orgId == null) throw Exception('Organization not found for this admin.');
+      // Organization profile + settings via the admin-only RPC.
+      // (Reachable only after admin login; the RPC re-checks admin rights.)
+      await SupabaseService.client.rpc('admin_update_organization', params: {
+        'p_org_name':
+            _orgNameC.text.trim().isEmpty ? null : _orgNameC.text.trim(),
+        'p_org_code': newCode.isEmpty ? null : newCode,
+        'p_timezone': _tzC.text.trim().isEmpty ? null : _tzC.text.trim(),
+        'p_currency': _currencyC.text.trim().isEmpty ? null : _currencyC.text.trim(),
+        'p_max_manual_entry_days_back': int.tryParse(_maxBackC.text.trim()),
+        'p_allow_future_manual_entry':
+            _settings?['allow_future_manual_entry'] == true,
+        'p_reason': 'Admin edited organization settings',
+      });
+      // APK publishing fields stay in organization_settings.
       await SupabaseService.client.from('organization_settings').upsert({
         'organization_id': orgId,
         'employee_apk_url': _apkUrlC.text.trim().isEmpty
@@ -159,21 +219,18 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
         'admin_apk_version': _adminVersionC.text.trim().isEmpty
             ? null
             : _adminVersionC.text.trim(),
-        'timezone':
-            _tzC.text.trim().isEmpty ? 'Asia/Karachi' : _tzC.text.trim(),
-        'currency':
-            _currencyC.text.trim().isEmpty ? 'PKR' : _currencyC.text.trim(),
-        'max_manual_entry_days_back':
-            int.tryParse(_maxBackC.text.trim()) ?? 30,
       }, onConflict: 'organization_id');
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Settings saved.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(codeChanged
+              ? 'Saved. Organization Code is now $newCode — ask all employees to log in with the NEW code.'
+              : 'Settings saved.')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'Save failed: ${e.toString().replaceFirst('Exception: ', '')}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -350,6 +407,16 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                   Text('Organization Settings',
                       style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 12),
+                  _field(_orgNameC, 'Organization Name'),
+                  _field(_orgCodeC,
+                      'Organization Code (employees type this to log in)'),
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Changing the Organization Code rebuilds every employee login automatically — employees must then use the NEW code.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
                   _field(_apkUrlC, 'Employee APK URL (published link)'),
                   _field(_apkVersionC, 'Employee APK Version Label'),
                   _field(_adminVersionC, 'Admin APK Version Label'),
