@@ -20,7 +20,6 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _autofillKey = GlobalKey<AutofillGroupState>();
   final _orgCtrl = TextEditingController();
   final _empCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
@@ -53,9 +52,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    try {
-      _autofillKey.currentState?.finishAutofillContext();
-    } catch (_) {}
     setState(() {
       _busy = true;
       _error = null;
@@ -127,7 +123,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Form(
               key: _formKey,
               child: AutofillGroup(
-              key: _autofillKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,

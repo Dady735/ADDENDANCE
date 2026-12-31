@@ -183,7 +183,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final currentC = TextEditingController();
     final newC = TextEditingController();
     final confirmC = TextEditingController();
-    final autofillKey = GlobalKey<AutofillGroupState>();
     String? error;
     await showDialog<void>(
       context: context,
@@ -191,7 +190,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Change Password'),
           content: AutofillGroup(
-            key: autofillKey,
             child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
@@ -201,7 +199,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 TextField(
                   controller: currentC,
                   obscureText: true,
-                  autofillHints: const [AutofillHints.currentPassword],
+                  autofillHints: const [AutofillHints.password],
                   decoration: const InputDecoration(
                       labelText: 'Current Password',
                       border: OutlineInputBorder()),
@@ -257,9 +255,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       'New password and confirmation do not match.');
                   return;
                 }
-                try {
-                  autofillKey.currentState?.finishAutofillContext();
-                } catch (_) {}
                 try {
                   final conn = await Connectivity().checkConnectivity();
                   if (conn.contains(ConnectivityResult.none)) {

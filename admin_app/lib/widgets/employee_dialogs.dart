@@ -101,7 +101,6 @@ Future<void> showAddEmployeeDialog(BuildContext context, WidgetRef ref) async {
   var overtime = false;
   String? error;
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  final autofillKey = GlobalKey<AutofillGroupState>();
 
   await showDialog<void>(
     context: context,
@@ -109,7 +108,6 @@ Future<void> showAddEmployeeDialog(BuildContext context, WidgetRef ref) async {
       builder: (ctx, setLocal) => AlertDialog(
         title: const Text('Add Employee'),
         content: AutofillGroup(
-          key: autofillKey,
           child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: SingleChildScrollView(
@@ -246,9 +244,6 @@ Future<void> showAddEmployeeDialog(BuildContext context, WidgetRef ref) async {
           FilledButton(
             onPressed: () async {
               try {
-                autofillKey.currentState?.finishAutofillContext();
-              } catch (_) {}
-              try {
                 await SupabaseService.client.rpc('admin_create_employee', params: {
                   'p_employee_code': codeC.text.trim(),
                   'p_full_name': nameC.text.trim(),
@@ -303,7 +298,6 @@ Future<void> showEditEmployeeDialog(
   var status = emp.employmentStatus;
   var salaryType = emp.salaryType;
   final reasonC = TextEditingController();
-  final autofillKey = GlobalKey<AutofillGroupState>();
   String? error;
 
   await showDialog<void>(
@@ -312,7 +306,6 @@ Future<void> showEditEmployeeDialog(
       builder: (ctx, setLocal) => AlertDialog(
         title: Text('Edit ${emp.fullName}'),
         content: AutofillGroup(
-          key: autofillKey,
           child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
@@ -379,9 +372,6 @@ Future<void> showEditEmployeeDialog(
           FilledButton(
             onPressed: () async {
               try {
-                try {
-                autofillKey.currentState?.finishAutofillContext();
-              } catch (_) {}
               final newCode = codeC.text.trim();
                 if (newCode.toLowerCase() !=
                     emp.employeeCode.trim().toLowerCase()) {
@@ -436,7 +426,6 @@ Future<void> showEditEmployeeDialog(
 Future<void> showResetPasswordDialog(
     BuildContext context, WidgetRef ref, Employee emp) async {
   final passC = TextEditingController();
-  final autofillKey = GlobalKey<AutofillGroupState>();
   String? error;
   await showDialog<void>(
     context: context,
@@ -444,7 +433,6 @@ Future<void> showResetPasswordDialog(
       builder: (ctx, setLocal) => AlertDialog(
         title: Text('Reset password — ${emp.employeeCode}'),
         content: AutofillGroup(
-          key: autofillKey,
           child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -460,9 +448,6 @@ Future<void> showResetPasswordDialog(
           FilledButton(
             onPressed: () async {
               try {
-                try {
-                autofillKey.currentState?.finishAutofillContext();
-              } catch (_) {}
               await SupabaseService.client
                     .rpc('admin_reset_employee_password', params: {
                   'p_employee_id': emp.id,

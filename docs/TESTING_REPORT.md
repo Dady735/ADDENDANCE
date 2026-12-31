@@ -204,9 +204,10 @@ change and in-place update install: **Not Tested** (no device in sandbox).
 ## v1.0.7 — system autofill on login/password/forms (2026-12-31)
 
 - Both login screens wrapped in `AutofillGroup` with username/email +
-  password hints; submitting login calls `finishAutofillContext()` so
-  the platform password manager (Google Password Manager, Samsung Pass,
-  etc.) offers to save/fill the credential.
+  password hints; on submit/navigation the framework finishes the
+  autofill context (Flutter 3.24 has no public finishAutofillContext
+  API), so the platform password manager (Google Password Manager,
+  Samsung Pass, etc.) can offer to save/fill the credential.
 - Bootstrap (first setup), Add/Edit Employee (name, phone, employee ID
   hints; initial/reset passwords obscured + newPassword hints) and both
   Change Password dialogs (currentPassword / newPassword hints) got the

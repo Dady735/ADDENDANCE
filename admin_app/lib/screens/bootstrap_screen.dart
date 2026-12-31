@@ -14,7 +14,6 @@ class BootstrapScreen extends StatefulWidget {
 
 class _BootstrapScreenState extends State<BootstrapScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _autofillKey = GlobalKey<AutofillGroupState>();
   final _orgNameCtrl = TextEditingController();
   final _orgCodeCtrl = TextEditingController();
   final _adminNameCtrl = TextEditingController();
@@ -36,9 +35,6 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    try {
-      _autofillKey.currentState?.finishAutofillContext();
-    } catch (_) {}
     setState(() {
       _busy = true;
       _error = null;
@@ -100,7 +96,6 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
             Form(
               key: _formKey,
               child: AutofillGroup(
-                key: _autofillKey,
                 child: Column(
                 children: [
                   _field(_orgNameCtrl, 'Organization Name', Icons.business,
