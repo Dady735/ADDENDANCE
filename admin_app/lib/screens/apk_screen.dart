@@ -1,6 +1,7 @@
 import 'package:attendance_shared/attendance_shared.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
@@ -236,6 +237,192 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
     }
   }
 
+  Future<void> _openUpdateLink(String url) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(Uri.parse(url),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok && mounted) {
+      await Clipboard.setData(ClipboardData(text: url));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            'Download link copied. Open it in your browser and tap the downloaded file to install.'),
+        duration: Duration(seconds: 6),
+      ));
+    }
+  }
+
+  /// Real update check for THIS Admin app: compares the installed build
+  /// number with the latest admin row in app_versions and offers the
+  /// download when a newer build exists.
+  Future<void> _checkForUpdate() async {
+    try {
+      await _load();
+      if (!mounted) return;
+      final info = await PackageInfo.fromPlatform();
+      final myCode = int.tryParse(info.buildNumber) ?? 1;
+      final latest = _latestAdmin;
+      if (latest == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('No version information published yet.')));
+        return;
+      }
+      if (latest.versionCode > myCode) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('New Admin version ${latest.versionName} is available'),
+            content: Text(
+                '${latest.releaseNotes ?? 'A newer Admin APK was published.'}\n\nAfter downloading, tap the downloaded file to install over the current app. Your data stays on the server.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Later')),
+              if (latest.apkUrl != null && latest.apkUrl!.isNotEmpty)
+                FilledButton(
+                  onPressed: () async {
+                    final url = latest.apkUrl!;
+                    Navigator.pop(ctx);
+                    await _openUpdateLink(url);
+                  },
+                  child: const Text('Download update'),
+                ),
+            ],
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                'You are on the latest version (${info.version}+${info.buildNumber}).')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not check for updates (offline?).')));
+      }
+    }
+  }
+
+  /// Change the signed-in admin's own password (current password is
+  /// verified first; requires internet).
+  Future<void> _changeMyPassword() async {
+    final email = SupabaseService.currentUser?.email;
+    if (email == null || !mounted) return;
+    final currentC = TextEditingController();
+    final newC = TextEditingController();
+    final confirmC = TextEditingController();
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Change My Password'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: currentC,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Current Password',
+                      border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newC,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'New Password (min 6 characters)',
+                      border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmC,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Confirm New Password',
+                      border: OutlineInputBorder()),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.error)),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final cur = currentC.text;
+                final nw = newC.text;
+                if (cur.isEmpty || nw.isEmpty || confirmC.text.isEmpty) {
+                  setLocal(() => error = 'Fill all fields.');
+                  return;
+                }
+                if (nw.length < 6) {
+                  setLocal(() =>
+                      error = 'New password must be at least 6 characters.');
+                  return;
+                }
+                if (nw != confirmC.text) {
+                  setLocal(() => error =
+                      'New password and confirmation do not match.');
+                  return;
+                }
+                var online = true;
+                try {
+                  await SupabaseService.client
+                      .from('app_versions')
+                      .select('id')
+                      .limit(1);
+                } catch (_) {
+                  online = false;
+                }
+                if (!online) {
+                  setLocal(() => error =
+                      'You appear to be offline. Connect to the internet to change your password.');
+                  return;
+                }
+                try {
+                  await SupabaseService.client.auth
+                      .signInWithPassword(email: email, password: cur);
+                  await SupabaseService.client.auth
+                      .updateUser(UserAttributes(password: nw));
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Password changed successfully.')));
+                  }
+                } catch (e) {
+                  setLocal(() => error =
+                      e.toString().contains('Invalid login credentials')
+                          ? 'Current password is incorrect.'
+                          : e.toString().replaceFirst('Exception: ', ''));
+                }
+              },
+              child: const Text('Change Password'),
+            ),
+          ],
+        ),
+      ),
+    );
+    currentC.dispose();
+    newC.dispose();
+    confirmC.dispose();
+  }
+
   Future<void> _uploadApk() async {
     setState(() => _busy = true);
     try {
@@ -374,7 +561,7 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                     OutlinedButton.icon(
                       icon: const Icon(Icons.refresh),
                       label: const Text('Check for Newer Version'),
-                      onPressed: _load,
+                      onPressed: _busy ? null : _checkForUpdate,
                     ),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.upload_file),
@@ -456,6 +643,12 @@ class _ApkSettingsScreenState extends ConsumerState<ApkSettingsScreen> {
                     icon: const Icon(Icons.save),
                     label: const Text('Save Settings'),
                     onPressed: _busy ? null : _saveSettings,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.lock_reset),
+                    label: const Text('Change My Password'),
+                    onPressed: _busy ? null : _changeMyPassword,
                   ),
                 ],
               ),

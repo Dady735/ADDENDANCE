@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:attendance_shared/attendance_shared.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -88,7 +90,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: Text('New version ${latest.versionName} is available'),
-            content: Text(latest.releaseNotes ?? 'A newer Employee APK was published by your administrator.'),
+            content: Text('${latest.releaseNotes ?? 'A newer Employee APK was published by your administrator.'}\n\nAfter downloading, tap the downloaded file to install. If Android blocks the install, allow "Install unknown apps" for your browser in phone Settings → Apps.'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -97,9 +99,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               if (latest.apkUrl != null && latest.apkUrl!.isNotEmpty)
                 FilledButton(
                   onPressed: () async {
+                    final url = latest.apkUrl!;
                     Navigator.pop(ctx);
-                    await launchUrl(Uri.parse(latest.apkUrl!),
-                        mode: LaunchMode.externalApplication);
+                    await _openUpdateLink(url);
                   },
                   child: const Text('Download update'),
                 ),
@@ -156,6 +158,129 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  /// Open the update download link; if no browser handles it, copy the
+  /// link to the clipboard so the update can still be downloaded manually.
+  Future<void> _openUpdateLink(String url) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(Uri.parse(url),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok) {
+      await Clipboard.setData(ClipboardData(text: url));
+      _snack('Download link copied. Open it in your browser, download the APK, '
+          'then tap the downloaded file to install.');
+    }
+  }
+
+  /// Change the signed-in employee's own password (works after login,
+  /// requires internet). The current password is verified first.
+  Future<void> _changePassword() async {
+    final email = SupabaseService.currentUser?.email;
+    if (email == null) return;
+    final currentC = TextEditingController();
+    final newC = TextEditingController();
+    final confirmC = TextEditingController();
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Change Password'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: currentC,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Current Password',
+                      border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newC,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'New Password (min 6 characters)',
+                      border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmC,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Confirm New Password',
+                      border: OutlineInputBorder()),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.error)),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final cur = currentC.text;
+                final nw = newC.text;
+                if (cur.isEmpty || nw.isEmpty || confirmC.text.isEmpty) {
+                  setLocal(() => error = 'Fill all fields.');
+                  return;
+                }
+                if (nw.length < 6) {
+                  setLocal(() =>
+                      error = 'New password must be at least 6 characters.');
+                  return;
+                }
+                if (nw != confirmC.text) {
+                  setLocal(() => error =
+                      'New password and confirmation do not match.');
+                  return;
+                }
+                try {
+                  final conn = await Connectivity().checkConnectivity();
+                  if (conn.contains(ConnectivityResult.none)) {
+                    setLocal(() => error =
+                        'You are offline. Connect to the internet to change your password.');
+                    return;
+                  }
+                  await SupabaseService.client.auth
+                      .signInWithPassword(email: email, password: cur);
+                  await SupabaseService.client.auth
+                      .updateUser(UserAttributes(password: nw));
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _snack('Password changed successfully.');
+                } catch (e) {
+                  setLocal(() => error =
+                      e.toString().contains('Invalid login credentials')
+                          ? 'Current password is incorrect.'
+                          : e.toString().replaceFirst('Exception: ', ''));
+                }
+              },
+              child: const Text('Change Password'),
+            ),
+          ],
+        ),
+      ),
+    );
+    currentC.dispose();
+    newC.dispose();
+    confirmC.dispose();
+  }
+
   Future<void> _logout() async {
     await SupabaseService.client.auth.signOut();
     if (!mounted) return;
@@ -192,10 +317,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           PopupMenuButton<String>(
             onSelected: (v) {
               if (v == 'update') _checkForUpdate(manual: true);
+              if (v == 'password') _changePassword();
               if (v == 'logout') _logout();
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'update', child: Text('Check for updates')),
+              PopupMenuItem(value: 'password', child: Text('Change Password')),
               PopupMenuItem(value: 'logout', child: Text('Logout')),
             ],
           ),
