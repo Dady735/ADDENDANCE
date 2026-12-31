@@ -203,6 +203,15 @@ change and in-place update install: **Not Tested** (no device in sandbox).
 
 ## v1.0.7 — system autofill on login/password/forms (2026-12-31)
 
+- **Admin login email change (migration 0013, applied live):** verified
+  in a rolled-back transaction (real admin claims, temporary test
+  password hash inside the tx only) — wrong current password rejected;
+  invalid email rejected; email already registered to another account
+  rejected; same-email rejected; employee-role caller rejected; success
+  path lowercases + remaps `auth.users`, `auth.identities` and
+  `profiles` atomically, audit-logged. Admin app: APK & Settings ->
+  **Change Login Email** (current password + new/confirm email).
+
 - Both login screens wrapped in `AutofillGroup` with username/email +
   password hints; on submit/navigation the framework finishes the
   autofill context (Flutter 3.24 has no public finishAutofillContext

@@ -4,7 +4,7 @@ Connected project: **Mettwear Testing** (`axgftzwnsfdhhvppwpse`, PostgreSQL 17).
 The project previously contained only the built-in `auth`/`storage` schemas and
 one Google-OAuth user (`tabishkhan6297@gmail.com`), which was preserved
 untouched. All application tables live in `public` and were created by
-migrations 0001–0012 in `supabase/migrations/`.
+migrations 0001–0013 in `supabase/migrations/`.
 
 ## Tables (14)
 
@@ -113,3 +113,4 @@ for organization admins via `public.is_admin()`), 50 MB limit, APK MIME types.
 | 0010 | `20261231000010_manual_optional_times_and_editing.sql` | Manual entry Time In/Time Out independent (either alone or both; early-departure computable from Time Out alone); employee self-edit/delete of own MANUAL records (`employee_edit_own_manual_attendance`, `employee_delete_own_manual_attendance`, AUTOMATIC records stay admin-only); `admin_edit_attendance` gains `p_clear_time_in`/`p_clear_time_out`; editable holidays (`admin_update_holiday`/`admin_delete_holiday` with attendance-row cleanup). All changes audit-logged |
 | 0011 | `20261231000011_editable_organization.sql` | `admin_update_organization` RPC: admin can edit organization name, code (atomically remaps every employee's deterministic login email in auth.users/identities/profiles), timezone, currency, manual-entry window and future-entry flag. Admin-login required; NULL parameter = keep current value |
 | 0012 | `20261231000012_employee_id_email_edit.sql` | `admin_update_employee` now remaps the deterministic login email (auth.users / auth.identities / profiles) atomically when the Employee ID changes — previously the ID could be edited but the login email stayed behind, breaking login. Same signature as 0004 (old app builds keep working); admin-only; audit-logged |
+| 0013 | `20261231000013_admin_login_email_change.sql` | `admin_change_my_login_email`: signed-in admin changes own login email (current-password verified via bcrypt crypt check; validated + uniqueness-checked; remaps auth.users/identities/profiles atomically; audit-logged) |
