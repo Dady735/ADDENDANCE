@@ -473,7 +473,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   );
                   if (ok == true) {
                     await LocalAttendanceDb.instance.markSynced(e.eventId);
-                    bump(cleanupRef);
+                    bumpAttendance(ref);
                   }
                 }
               : null,
