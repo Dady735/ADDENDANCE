@@ -243,3 +243,27 @@ change and in-place update install: **Not Tested** (no device in sandbox).
   references. Backend report RPCs (if any) left untouched.
 - Evidence: CI build incl. pinned-signature verification. On-device
   profile view: **Not Tested** (no device in sandbox).
+
+## v1.0.9 — employee filters + employee-app salary summary (2026-12-31)
+
+- **Employee self-summary (migration 0015, applied live):** verified in
+  a rolled-back transaction with the active employee MWT001 — employee
+  `get_my_month_summary` final payable / late minutes / total deduction
+  match the admin summary exactly; admin calling the self RPC is
+  rejected (no employee record); employee calling the admin RPC is
+  rejected; direct calls to the internal compute function are denied
+  (EXECUTE revoked). Employee home now shows a "My Salary" card
+  (Salary / Present / Late / Early leaving / Leave paid+unpaid /
+  Absent / cut breakdown / Total cut / Final salary estimated) with
+  month arrows, replacing the old count-chips card.
+- **Admin employee filters:** search now also matches phone numbers;
+  the "active only" switch became simple All/Active/Inactive chips;
+  list shows "Showing X of Y employees" and salary amounts for
+  monthly/daily/hourly types; tap opens the full profile (incl. the
+  v1.0.8 Salary Summary) for individual review.
+- Evidence: CI builds incl. pinned-signature verification. On-device:
+  **Not Tested** (no device in sandbox).
+- Note: during testing, employee Tabish's *profile* was found
+  `is_active=false` in live data while employment_status=active —
+  pre-existing, unrelated to this change (login identifier already
+  rejects inactive profiles).
