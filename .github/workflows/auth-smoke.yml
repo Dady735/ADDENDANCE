@@ -31,3 +31,10 @@ jobs:
             snippet=$(echo "$body" | head -c 300 | tr '\n' ' ')
             echo "::error::LOGIN $mail -> HTTP $code :: $snippet"
           done
+          # Real employee account with a deliberately WRONG password:
+          # after the fix GoTrue should reach the password check and
+          # return HTTP 400 (invalid credentials), not HTTP 500.
+          body=$(curl -s -m 20 -w "\nHTTP_CODE:%{http_code}" -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d "{\"email\":\"mettwear.emp001@attendance.local\",\"password\":\"DefinitelyWrong999\"}")
+          code=$(echo "$body" | grep -o "HTTP_CODE:[0-9]*" | cut -d: -f2)
+          snippet=$(echo "$body" | head -c 300 | tr '\n' ' ')
+          echo "::error::LOGIN mettwear.emp001@attendance.local (wrong pwd) -> HTTP $code :: $snippet"
