@@ -226,3 +226,20 @@ change and in-place update install: **Not Tested** (no device in sandbox).
 - Evidence: CI build of both APKs incl. signature-pin verification.
   On-device autofill save/fill prompt: **Not Tested** (no device in
   sandbox; depends on the phone's autofill service being enabled).
+
+## v1.0.8 — employee profile salary summary + Reports removed (2026-12-31)
+
+- **Profile Salary Summary (migration 0014, applied live):** verified in
+  a rolled-back transaction — `get_employee_month_summary` final payable
+  matches `calculate_monthly_salary` exactly for the same month;
+  employee-role caller rejected. Profile tab now shows a simple card:
+  Salary, Present days, Late (e.g. "3h 20m (12 days)"), Early leaving,
+  Leave paid/unpaid, Absent, money cut breakdown (late / early /
+  absent-unpaid) + overtime, Total cut, and Final salary (estimated),
+  with previous/next month arrows. Read-only estimate from attendance;
+  the Salary tab still saves the final calculated record.
+- **Reports removed from Admin app:** navigation entry (bottom bar +
+  rail), page and `reports_screen.dart` deleted; no remaining
+  references. Backend report RPCs (if any) left untouched.
+- Evidence: CI build incl. pinned-signature verification. On-device
+  profile view: **Not Tested** (no device in sandbox).

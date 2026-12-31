@@ -7,7 +7,6 @@ import 'attendance_screen.dart';
 import 'dashboard_screen.dart';
 import 'employees_screen.dart';
 import 'holidays_screen.dart';
-import 'reports_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -24,7 +23,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     'Employees',
     'Attendance',
     'Holidays & Leave',
-    'Reports',
     'Employee APK & Settings',
   ];
 
@@ -33,7 +31,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     EmployeesScreen(),
     AttendanceScreen(),
     HolidaysScreen(),
-    ReportsScreen(),
     ApkSettingsScreen(),
   ];
 
@@ -42,7 +39,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     NavigationDestination(icon: Icon(Icons.people), label: 'Staff'),
     NavigationDestination(icon: Icon(Icons.fact_check), label: 'Attend.'),
     NavigationDestination(icon: Icon(Icons.event), label: 'Leave'),
-    NavigationDestination(icon: Icon(Icons.assessment), label: 'Reports'),
     NavigationDestination(icon: Icon(Icons.android), label: 'APK'),
   ];
 
@@ -53,8 +49,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     NavigationRailDestination(
         icon: Icon(Icons.fact_check), label: Text('Attend.')),
     NavigationRailDestination(icon: Icon(Icons.event), label: Text('Leave')),
-    NavigationRailDestination(
-        icon: Icon(Icons.assessment), label: Text('Reports')),
     NavigationRailDestination(icon: Icon(Icons.android), label: Text('APK')),
   ];
 
