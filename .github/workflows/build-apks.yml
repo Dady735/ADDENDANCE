@@ -73,8 +73,14 @@ jobs:
           FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_SDK" "${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
           cat android/local.properties
-          cd android && gradle wrapper --gradle-version 8.7 --distribution-type all
-          ls -la gradle/wrapper/ gradlew
+          # Generate the wrapper in an empty dir (avoids evaluating the
+          # Flutter/Android project configuration), then copy it in.
+          rm -rf /tmp/wrapgen && mkdir -p /tmp/wrapgen && cd /tmp/wrapgen
+          gradle wrapper --gradle-version 8.7 --distribution-type all --quiet \
+            || { echo "::error::gradle wrapper generation failed in empty dir"; exit 1; }
+          cp -r gradle gradlew gradlew.bat "$GITHUB_WORKSPACE/admin_app/android/"
+          chmod +x "$GITHUB_WORKSPACE/admin_app/android/gradlew"
+          ls -la "$GITHUB_WORKSPACE/admin_app/android/gradle/wrapper/" "$GITHUB_WORKSPACE/admin_app/android/gradlew"
 
       - name: Admin - analyze (non-blocking)
         working-directory: admin_app
