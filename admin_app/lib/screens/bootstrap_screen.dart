@@ -66,7 +66,9 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Create Organization (First Setup)')),
-      body: ListView(
+      body: ResponsiveCenter(
+        maxWidth: 640,
+        child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           const Text(
@@ -126,6 +128,7 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
             ),
           ],
         ],
+        ),
       ),
     );
   }

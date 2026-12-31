@@ -61,6 +61,14 @@ Future<TimeOfDay?> _pickTime(BuildContext ctx, TimeOfDay initial) async {
 String _hhmm(TimeOfDay t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
 
+TimeOfDay _hmsToTod(String s) {
+  final parts = s.split(':');
+  return TimeOfDay(
+    hour: int.tryParse(parts.isNotEmpty ? parts[0] : '') ?? 9,
+    minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+  );
+}
+
 /// Add-employee dialog. Creates the Supabase Auth account, employee row,
 /// initial work schedule and salary settings in one RPC transaction.
 Future<void> showAddEmployeeDialog(BuildContext context, WidgetRef ref) async {
@@ -94,8 +102,8 @@ Future<void> showAddEmployeeDialog(BuildContext context, WidgetRef ref) async {
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         title: const Text('Add Employee'),
-        content: SizedBox(
-          width: 480,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -290,8 +298,8 @@ Future<void> showEditEmployeeDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         title: Text('Edit ${emp.fullName}'),
-        content: SizedBox(
-          width: 440,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -421,12 +429,38 @@ Future<void> showResetPasswordDialog(
 /// Effective-dated work schedule (per employee). Historical attendance
 /// keeps using the schedule that was effective on its date.
 Future<void> showScheduleDialog(
-    BuildContext context, WidgetRef ref, Employee emp) async {
-  var shiftStart = const TimeOfDay(hour: 9, minute: 0);
-  var shiftEnd = const TimeOfDay(hour: 18, minute: 0);
-  var grace = 15;
+    BuildContext context, WidgetRef ref, Employee emp,
+    {WorkSchedule? initial}) async {
+  // Prefill with the tapped schedule row, else the employee's latest
+  // effective schedule, so editing starts from the current values.
+  var init = initial;
+  if (init == null) {
+    try {
+      final row = await SupabaseService.client
+          .from('work_schedules')
+          .select()
+          .eq('employee_id', emp.id)
+          .order('effective_from', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      if (row != null) init = WorkSchedule.fromJson(row);
+    } catch (_) {/* fall back to defaults */}
+  }
+  var shiftStart = init != null
+      ? _hmsToTod(init.shiftStart)
+      : const TimeOfDay(hour: 9, minute: 0);
+  var shiftEnd = init != null
+      ? _hmsToTod(init.shiftEnd)
+      : const TimeOfDay(hour: 18, minute: 0);
+  var grace = init?.gracePeriodMinutes ?? 15;
+  if (![0, 5, 10, 15, 20, 30, 60].contains(grace)) grace = 15;
   var effective = DateTime.now();
   final weeklyOff = <int, bool>{0: true, 1: false, 2: false, 3: false, 4: false, 5: false, 6: false};
+  if (init != null) {
+    for (var d = 0; d < 7; d++) {
+      weeklyOff[d] = init.weeklyOff.contains(d);
+    }
+  }
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   String? error;
 
@@ -435,8 +469,8 @@ Future<void> showScheduleDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         title: Text('Work Schedule — ${emp.employeeCode}'),
-        content: SizedBox(
-          width: 440,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -520,19 +554,41 @@ Future<void> showScheduleDialog(
 /// Effective-dated salary + deduction policy settings.
 Future<void> showSalarySettingsDialog(
     BuildContext context, WidgetRef ref, Employee emp) async {
-  final monthlyC = TextEditingController(text: emp.monthlySalary.toString());
-  final dailyC = TextEditingController(text: emp.dailySalary.toString());
-  final hourlyC = TextEditingController(text: emp.hourlySalary.toString());
-  final workDaysC = TextEditingController(text: emp.workingDaysPerMonth.toString());
-  final lateAmtC = TextEditingController(text: '0');
-  final earlyAmtC = TextEditingController(text: '0');
-  final otMultC = TextEditingController(text: '1.0');
-  var salaryType = emp.salaryType;
-  var latePolicy = 'NONE';
-  var earlyPolicy = 'NONE';
-  var paidHoliday = true;
-  var paidLeave = true;
-  var overtime = false;
+  // Prefill from the employee's latest effective salary settings so the
+  // admin edits current values instead of re-entering (and possibly wiping)
+  // policies that are already in force.
+  SalarySetting? latest;
+  try {
+    final row = await SupabaseService.client
+        .from('salary_settings')
+        .select()
+        .eq('employee_id', emp.id)
+        .order('effective_from', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    if (row != null) latest = SalarySetting.fromJson(row);
+  } catch (_) {/* fall back to employee row / defaults */}
+  final monthlyC = TextEditingController(
+      text: (latest?.monthlySalary ?? emp.monthlySalary).toString());
+  final dailyC = TextEditingController(
+      text: (latest?.dailySalary ?? emp.dailySalary).toString());
+  final hourlyC = TextEditingController(
+      text: (latest?.hourlySalary ?? emp.hourlySalary).toString());
+  final workDaysC = TextEditingController(
+      text: (latest?.workingDaysPerMonth ?? emp.workingDaysPerMonth)
+          .toString());
+  final lateAmtC =
+      TextEditingController(text: (latest?.latePenaltyAmount ?? 0).toString());
+  final earlyAmtC = TextEditingController(
+      text: (latest?.earlyDeparturePenaltyAmount ?? 0).toString());
+  final otMultC = TextEditingController(
+      text: (latest?.overtimeMultiplier ?? 1.0).toString());
+  var salaryType = latest?.salaryType ?? emp.salaryType;
+  var latePolicy = latest?.latePolicy ?? 'NONE';
+  var earlyPolicy = latest?.earlyDeparturePolicy ?? 'NONE';
+  var paidHoliday = latest?.paidHoliday ?? true;
+  var paidLeave = latest?.paidLeave ?? true;
+  var overtime = latest?.overtimeEnabled ?? false;
   var effective = DateTime.now();
   String? error;
 
@@ -541,8 +597,8 @@ Future<void> showSalarySettingsDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
         title: Text('Salary & Policies — ${emp.employeeCode}'),
-        content: SizedBox(
-          width: 440,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

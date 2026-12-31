@@ -32,6 +32,15 @@ class AdminApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
+      // Keep layouts sane on devices with very large/small system
+      // font scales (responsive for all screen sizes).
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: MediaQuery.of(context).textScaler.clamp(
+              minScaleFactor: 0.85, maxScaleFactor: 1.3),
+        ),
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const _AuthGate(),
     );
   }

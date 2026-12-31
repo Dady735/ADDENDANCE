@@ -113,6 +113,28 @@ Nothing below claims a pass for a check that was not actually run.
   `pdf` TableHelper parameter, and a leftover helper call in the Employee
   home screen. Final `flutter analyze`: no errors in either app.
 
+
+## Migration 0010 — live tests (2026-12-31, rolled-back transaction)
+
+Verified against the live database inside a throwaway-org transaction that
+was rolled back afterwards (real METTWEAR data untouched):
+- T1 manual entry with **Time Out only** → APPLIED, `time_in` NULL, early=30 ✓
+- T2 manual entry with neither time → rejected (`Manual entry requires Time In or Time Out`) ✓
+- T3 employee edits own MANUAL row adding Time In → late=20, working=475 ✓
+- T4 employee edits again clearing Time In → late=0, early=60, working=0 ✓
+- T5/T7 employee edit/delete of an AUTOMATIC record → rejected ✓
+- T6 employee deletes own MANUAL record ✓
+- T8–T10 holiday mark → update (date+name) → delete, attendance rows follow ✓
+- T11 `admin_edit_attendance` with `p_clear_time_in=true` clears only Time In ✓
+
+App changes shipped with it: independent Time In/Time Out switches in the
+employee manual-entry screen (create + edit pending offline entries + edit
+synced MANUAL records), tap-to-edit history rows, shared audited attendance
+edit dialog for admin, prefilled schedule/salary edit dialogs, editable/
+deletable holidays, and responsive layouts (centered max-width content,
+adaptive dashboard grid, NavigationRail on wide screens, clamped text
+scaling) in both apps. On-device verification still recommended.
+
 ## Not tested / follow-ups for the owner
 
 - On-device flows (install, camera-free clock UI, airplane mode, rotation,

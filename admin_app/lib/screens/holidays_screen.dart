@@ -28,69 +28,84 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
     return rows;
   }
 
-  Future<void> _addHoliday() async {
+  /// Add a holiday, or edit an existing one when [existing] is passed
+  /// (date, name, applies-to and paid flag are all editable; the
+  /// attendance rows the holiday created are rebuilt by the server).
+  Future<void> _holidayDialog([Map<String, dynamic>? existing]) async {
     final employees =
         ref.read(employeesProvider).valueOrNull ?? const <Employee>[];
-    var date = DateTime.now();
-    final nameC = TextEditingController();
-    String? employeeId; // null = all employees
-    var isPaid = true;
+    var date = existing != null
+        ? (DateTime.tryParse(existing['holiday_date'].toString()) ??
+            DateTime.now())
+        : DateTime.now();
+    final nameC =
+        TextEditingController(text: existing?['name']?.toString() ?? '');
+    String? employeeId = existing?['employee_id']?.toString();
+    var isPaid = existing == null || existing['is_paid'] == true;
     String? error;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Add Holiday'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Holiday Date (past dates allowed)'),
-                subtitle: Text(fmtDate(date)),
-                trailing: const Icon(Icons.calendar_month),
-                onTap: () async {
-                  final d = await showDatePicker(
-                    context: ctx,
-                    initialDate: date,
-                    firstDate: DateTime(2015),
-                    lastDate: DateTime(2100),
-                  );
-                  if (d != null) setLocal(() => date = d);
-                },
-              ),
-              TextField(
-                controller: nameC,
-                decoration: const InputDecoration(
-                    labelText: 'Holiday Name', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                value: employeeId,
-                decoration: const InputDecoration(
-                    labelText: 'Applies to', border: OutlineInputBorder()),
-                items: [
-                  const DropdownMenuItem<String?>(
-                      value: null, child: Text('All employees')),
-                  for (final e in employees)
-                    DropdownMenuItem<String?>(
-                        value: e.id,
-                        child: Text('${e.fullName} (${e.employeeCode})')),
+          title: Text(existing == null ? 'Add Holiday' : 'Edit Holiday'),
+          content: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Holiday Date (past dates allowed)'),
+                    subtitle: Text(fmtDate(date)),
+                    trailing: const Icon(Icons.calendar_month),
+                    onTap: () async {
+                      final d = await showDatePicker(
+                        context: ctx,
+                        initialDate: date,
+                        firstDate: DateTime(2015),
+                        lastDate: DateTime(2100),
+                      );
+                      if (d != null) setLocal(() => date = d);
+                    },
+                  ),
+                  TextField(
+                    controller: nameC,
+                    decoration: const InputDecoration(
+                        labelText: 'Holiday Name',
+                        border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String?>(
+                    value: employeeId,
+                    decoration: const InputDecoration(
+                        labelText: 'Applies to',
+                        border: OutlineInputBorder()),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                          value: null, child: Text('All employees')),
+                      for (final e in employees)
+                        DropdownMenuItem<String?>(
+                            value: e.id,
+                            child: Text('${e.fullName} (${e.employeeCode})')),
+                    ],
+                    onChanged: (v) => setLocal(() => employeeId = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Paid holiday'),
+                    value: isPaid,
+                    onChanged: (v) => setLocal(() => isPaid = v),
+                  ),
+                  if (error != null)
+                    Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.error)),
                 ],
-                onChanged: (v) => setLocal(() => employeeId = v),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Paid holiday'),
-                value: isPaid,
-                onChanged: (v) => setLocal(() => isPaid = v),
-              ),
-              if (error != null)
-                Text(error!,
-                    style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -103,15 +118,26 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
                   return;
                 }
                 try {
-                  await SupabaseService.client
-                      .rpc('admin_mark_holiday', params: {
-                    'p_holiday_date': dateOnlyIso(date),
-                    'p_name': nameC.text.trim(),
-                    'p_employee_id': employeeId,
-                    'p_is_paid': isPaid,
-                    'p_holiday_type':
-                        employeeId == null ? 'ONE_TIME' : 'EMPLOYEE_SPECIFIC',
-                  });
+                  if (existing == null) {
+                    await SupabaseService.client
+                        .rpc('admin_mark_holiday', params: {
+                      'p_holiday_date': dateOnlyIso(date),
+                      'p_name': nameC.text.trim(),
+                      'p_employee_id': employeeId,
+                      'p_is_paid': isPaid,
+                      'p_holiday_type':
+                          employeeId == null ? 'ONE_TIME' : 'EMPLOYEE_SPECIFIC',
+                    });
+                  } else {
+                    await SupabaseService.client
+                        .rpc('admin_update_holiday', params: {
+                      'p_holiday_id': existing['id'],
+                      'p_holiday_date': dateOnlyIso(date),
+                      'p_name': nameC.text.trim(),
+                      'p_employee_id': employeeId,
+                      'p_is_paid': isPaid,
+                    });
+                  }
                   ref.read(adminRefreshProvider.notifier).state++;
                   if (ctx.mounted) Navigator.pop(ctx);
                 } catch (e) {
@@ -119,12 +145,47 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
                       error = e.toString().replaceFirst('Exception: ', ''));
                 }
               },
-              child: const Text('Mark Holiday'),
+              child: Text(existing == null ? 'Mark Holiday' : 'Save Holiday'),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _deleteHoliday(Map<String, dynamic> h) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete holiday?'),
+        content: Text(
+            'Delete "${h['name']}" (${h['holiday_date']})?\n\nThe holiday attendance rows created for it will also be removed. Recalculate salary afterwards if a payroll was already computed for an affected month.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await SupabaseService.client.rpc('admin_delete_holiday',
+          params: {'p_holiday_id': h['id']});
+      ref.read(adminRefreshProvider.notifier).state++;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Holiday deleted. Recalculate salary if needed.')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete failed: $e')));
+    }
   }
 
   Future<void> _markAbsent() async {
@@ -343,7 +404,7 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
               FilledButton.icon(
                 icon: const Icon(Icons.beach_access),
                 label: const Text('Add Holiday'),
-                onPressed: _addHoliday,
+                onPressed: () => _holidayDialog(),
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.cancel_outlined),
@@ -378,7 +439,9 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
               if (rows.isEmpty) {
                 return const Center(child: Text('No holidays configured.'));
               }
-              return ListView.builder(
+              return ResponsiveCenter(
+                maxWidth: 900,
+                child: ListView.builder(
                 padding: const EdgeInsets.all(12),
                 itemCount: rows.length,
                 itemBuilder: (_, i) {
@@ -394,9 +457,27 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
                           '${h['holiday_date']} • ${h['holiday_type']}'
                           '${emp != null ? ' • ${emp['full_name']} (${emp['employee_code']})' : ' • All employees'}'
                           ' • ${h['is_paid'] == true ? 'Paid' : 'Unpaid'}'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit, size: 20),
+                            tooltip: 'Edit holiday',
+                            onPressed: () => _holidayDialog(h),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 20),
+                            tooltip: 'Delete holiday',
+                            color: Theme.of(context).colorScheme.error,
+                            onPressed: () => _deleteHoliday(h),
+                          ),
+                        ],
+                      ),
+                      onTap: () => _holidayDialog(h),
                     ),
                   );
                 },
+                ),
               );
             },
           ),

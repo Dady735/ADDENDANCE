@@ -50,7 +50,10 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+                maxWidth: Responsive.formMaxWidth),
+            child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Form(
               key: _formKey,
@@ -137,6 +140,7 @@ mainAxisSize: MainAxisSize.min,
                     textAlign: TextAlign.center,
                   ),
                 ],
+              ),
               ),
             ),
           ),

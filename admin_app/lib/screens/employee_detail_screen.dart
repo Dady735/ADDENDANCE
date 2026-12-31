@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../providers.dart';
 import '../widgets/employee_dialogs.dart';
+import '../widgets/attendance_dialogs.dart';
 
 /// Per-employee view: profile, effective-dated schedules and salary
 /// settings, attendance history and monthly salary calculation with
@@ -79,14 +80,17 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          _profileTab(context, emp),
-          _scheduleTab(context, emp),
-          _attendanceTab(emp),
-          _salaryTab(context, emp),
-        ],
+      body: ResponsiveCenter(
+        maxWidth: 900,
+        child: TabBarView(
+          controller: _tabs,
+          children: [
+            _profileTab(context, emp),
+            _scheduleTab(context, emp),
+            _attendanceTab(emp),
+            _salaryTab(context, emp),
+          ],
+        ),
       ),
     );
   }
@@ -175,6 +179,10 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
                       '${r['shift_start'].toString().substring(0, 5)} – ${r['shift_end'].toString().substring(0, 5)}  •  Grace ${r['grace_period_minutes']} min'),
                   subtitle: Text(
                       'Weekly off: ${((r['weekly_off'] as List?) ?? []).map((d) => dayNames[(d as num).toInt()]).join(', ')}\nEffective from ${r['effective_from']}'),
+                  trailing: const Icon(Icons.edit, size: 20),
+                  onTap: () => showScheduleDialog(context, ref, emp,
+                      initial: WorkSchedule.fromJson(
+                          Map<String, dynamic>.from(r as Map))),
                 ),
               ),
             const SizedBox(height: 12),
@@ -219,7 +227,19 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen>
                     'In ${fmtTime(r.timeIn)} • Out ${fmtTime(r.timeOut)} • ${r.workingHours.toStringAsFixed(1)}h'
                     '${r.lateMinutes > 0 ? ' • Late ${r.lateMinutes}m' : ''}'
                     '${r.earlyDepartureMinutes > 0 ? ' • Early ${r.earlyDepartureMinutes}m' : ''}'),
-                trailing: Chip(label: Text(r.source)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Chip(label: Text(r.source)),
+                    IconButton(
+                      icon: const Icon(Icons.edit, size: 20),
+                      tooltip: 'Edit attendance (audited)',
+                      onPressed: () =>
+                          showEditAttendanceDialog(context, ref, r),
+                    ),
+                  ],
+                ),
+                onTap: () => showEditAttendanceDialog(context, ref, r),
               ),
             );
           },

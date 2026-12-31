@@ -73,8 +73,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ];
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
+          return ResponsiveCenter(
+            maxWidth: 1100,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
             children: [
               Row(
                 children: [
@@ -101,7 +103,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
               const SizedBox(height: 8),
               GridView.count(
-                crossAxisCount: MediaQuery.of(context).size.width > 700 ? 4 : 2,
+                crossAxisCount: Responsive.statColumns(context),
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 12,
@@ -119,11 +121,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             Icon(icon,
                                 color: Theme.of(context).colorScheme.primary),
                             const SizedBox(height: 8),
-                            Text(value,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
-                                    ?.copyWith(fontWeight: FontWeight.bold)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(value,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleLarge
+                                      ?.copyWith(
+                                          fontWeight: FontWeight.bold)),
+                            ),
                             Text(label,
                                 style: Theme.of(context).textTheme.bodySmall),
                           ],
@@ -173,6 +180,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 ),
             ],
+            ),
           );
         },
       ),

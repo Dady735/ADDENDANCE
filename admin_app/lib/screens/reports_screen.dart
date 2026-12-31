@@ -238,8 +238,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     if (_employeeId == null && employees.isNotEmpty) {
       _employeeId = employees.first.id;
     }
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return ResponsiveCenter(
+      maxWidth: 760,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
       children: [
         DropdownButtonFormField<String>(
           value: _type,
@@ -323,6 +325,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         const Text(
             'Exports always contain live database records for the selected month. Salary/deduction reports only exist after a salary calculation has been run for that month (Employees → Salary).'),
       ],
+      ),
     );
   }
 }

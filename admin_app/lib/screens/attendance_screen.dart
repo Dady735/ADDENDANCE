@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers.dart';
+import '../widgets/attendance_dialogs.dart';
 
 /// Admin attendance management: daily / weekly / monthly / custom ranges,
 /// employee + status + source filters, late/early quick filters, and
@@ -55,164 +56,6 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     return rows.map((r) => AttendanceRecord.fromJson(r)).toList();
   }
 
-  Future<void> _editRecord(AttendanceRecord r) async {
-    var date = r.attendanceDate;
-    TimeOfDay inT = r.timeIn != null
-        ? TimeOfDay(hour: r.timeIn!.hour, minute: r.timeIn!.minute)
-        : const TimeOfDay(hour: 9, minute: 0);
-    TimeOfDay outT = r.timeOut != null
-        ? TimeOfDay(hour: r.timeOut!.hour, minute: r.timeOut!.minute)
-        : const TimeOfDay(hour: 18, minute: 0);
-    var status = r.status;
-    var source = r.source;
-    final notesC = TextEditingController(text: r.notes ?? '');
-    final reasonC = TextEditingController();
-    String? error;
-    const statuses = ['present', 'absent', 'leave', 'holiday', 'weekly_off', 'half_day'];
-    const sources = ['AUTOMATIC', 'MANUAL', 'ADMIN'];
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Edit Attendance (audited)'),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('${r.employeeName} (${r.employeeCode})'),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Attendance Date'),
-                    subtitle: Text(fmtDate(date)),
-                    trailing: const Icon(Icons.calendar_month),
-                    onTap: () async {
-                      final d = await showDatePicker(
-                        context: ctx,
-                        initialDate: date,
-                        firstDate: DateTime(2015),
-                        lastDate: DateTime(2100),
-                      );
-                      if (d != null) setLocal(() => date = d);
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Time In'),
-                    subtitle: Text(inT.format(ctx)),
-                    trailing: const Icon(Icons.schedule),
-                    onTap: () async {
-                      final t = await showTimePicker(
-                          context: ctx, initialTime: inT);
-                      if (t != null) setLocal(() => inT = t);
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Time Out'),
-                    subtitle: Text(outT.format(ctx)),
-                    trailing: const Icon(Icons.schedule),
-                    onTap: () async {
-                      final t = await showTimePicker(
-                          context: ctx, initialTime: outT);
-                      if (t != null) setLocal(() => outT = t);
-                    },
-                  ),
-                  DropdownButtonFormField<String>(
-                    value: status,
-                    decoration: const InputDecoration(
-                        labelText: 'Status', border: OutlineInputBorder()),
-                    items: [
-                      for (final s in statuses)
-                        DropdownMenuItem(value: s, child: Text(s.toUpperCase()))
-                    ],
-                    onChanged: (v) => setLocal(() => status = v ?? status),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: source,
-                    decoration: const InputDecoration(
-                        labelText: 'Source', border: OutlineInputBorder()),
-                    items: [
-                      for (final s in sources)
-                        DropdownMenuItem(value: s, child: Text(s))
-                    ],
-                    onChanged: (v) => setLocal(() => source = v ?? source),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: notesC,
-                    decoration: const InputDecoration(
-                        labelText: 'Notes', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: reasonC,
-                    decoration: const InputDecoration(
-                      labelText: 'Reason for change (required, audited)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(error!,
-                          style: TextStyle(
-                              color: Theme.of(ctx).colorScheme.error)),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                if (reasonC.text.trim().isEmpty) {
-                  setLocal(() => error = 'A modification reason is required.');
-                  return;
-                }
-                final clearTimes = ['absent', 'leave', 'holiday', 'weekly_off']
-                    .contains(status);
-                final inDt = clearTimes
-                    ? null
-                    : combineDateTime(date, TimeOfDayValue(inT.hour, inT.minute));
-                final outDt = clearTimes
-                    ? null
-                    : combineDateTime(
-                        date, TimeOfDayValue(outT.hour, outT.minute));
-                try {
-                  await SupabaseService.client
-                      .rpc('admin_edit_attendance', params: {
-                    'p_attendance_id': r.id,
-                    'p_attendance_date': dateOnlyIso(date),
-                    'p_time_in': inDt?.toIso8601String(),
-                    'p_time_out': outDt?.toIso8601String(),
-                    'p_status': status,
-                    'p_source': source,
-                    'p_notes': notesC.text.trim(),
-                    'p_reason': reasonC.text.trim(),
-                  });
-                  ref.read(adminRefreshProvider.notifier).state++;
-                  if (ctx.mounted) Navigator.pop(ctx);
-                } catch (e) {
-                  setLocal(() =>
-                      error = e.toString().replaceFirst('Exception: ', ''));
-                }
-              },
-              child: const Text('Save (audited)'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.watch(adminRefreshProvider);
@@ -222,7 +65,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
+          child: ResponsiveCenter(
+            maxWidth: 1000,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SegmentedButton<String>(
@@ -333,6 +178,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 ),
               ]),
             ],
+            ),
           ),
         ),
         Expanded(
@@ -350,7 +196,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 return const Center(
                     child: Text('No attendance records match these filters.'));
               }
-              return ListView.builder(
+              return ResponsiveCenter(
+                maxWidth: 1000,
+                child: ListView.builder(
                 padding: const EdgeInsets.all(12),
                 itemCount: rows.length,
                 itemBuilder: (_, i) {
@@ -369,10 +217,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                         '${r.isOfflineRecord ? ' • offline-recorded' : ''}',
                       ),
                       trailing: Chip(label: Text(r.source)),
-                      onTap: () => _editRecord(r),
+                      onTap: () => showEditAttendanceDialog(context, ref, r),
                     ),
                   );
                 },
+                ),
               );
             },
           ),
